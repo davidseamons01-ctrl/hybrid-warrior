@@ -17,7 +17,7 @@
     "stamp": "node scripts/stamp.mjs",
     "deploy": "npm run build && npm run stamp",
     "test:artifact": "node test/programming.test.mjs",
-    "test:integration": "node test/engine.integration.mjs && node test/eventsourcing.integration.mjs",
+    "test:integration": "node test/engine.integration.mjs && node test/eventsourcing.integration.mjs && node test/classification.integration.mjs",
     "test:rules": "npx -y firebase-tools@13 emulators:exec --only firestore \"node test/firestore-rules.test.mjs\"",
     "verify": "npm run typecheck && npm run test && npm run build && npm run test:artifact && npm run test:integration"
   },

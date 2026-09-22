@@ -62,6 +62,13 @@ const EX_EQUIP: Record<string, Equipment> = {
   hanging_leg_raise: "pullup_bar", cable_crunch: "machine", russian_twist: "bodyweight",
   side_plank: "bodyweight", mountain_climber: "bodyweight",
   row_erg: "machine", bike_erg: "machine", jump_rope: "bodyweight", box_jump: "bodyweight", wall_ball: "machine",
+  // Sculpt / 28-day catalog. These need an implement but were never mapped, so
+  // exerciseNeeds() read them as bodyweight — they survived an "I don't have
+  // dumbbells" filter and skipped load tracking. SUBS already treats champagne
+  // as the bands option for ohp and hip_thrust as the dumbbell option for rdl.
+  db_leg_raise: "dumbbell", cross_press: "dumbbell", suitcase: "dumbbell",
+  kb_around: "kettlebell", hip_thrust: "dumbbell",
+  clamshell: "bands", champagne: "bands",
 };
 
 export function exerciseNeeds(eid: string): Equipment {

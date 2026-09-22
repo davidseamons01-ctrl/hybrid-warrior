@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════
-import { EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS } from "./exercises.js?v=h96dd53d0e4f3";
+import { EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS } from "./exercises.js?v=h676986ade5f8";
 import {
   goalFromFocus, equipmentSet as equipSetOf, substituteEid, exerciseNeeds,
   wkFactorFor, phaseRepsFor, phaseSetsFor, peakIsMaxTest, phaseLabel as goalPhaseLabel,
@@ -13,8 +13,8 @@ import {
   paceZonesFromBenchmark, latestBenchmark, progressiveDistance,
   steadyRun, longRun, intervalSession, fartlek, progressionRun, recoveryRun, mindfulRun, benchmarkWorkout,
   calendarBlockWeek, weekFromAnchor, weekDates, defaultPlacement, overridesFromBoard, dowOf, DOW_LABELS
-} from "./programming.js?v=h96dd53d0e4f3";
-import { mountSocial, mountProfileSettings, mountPlan, mountExerciseCard, mountReadinessCard, mountSessionFeelCard, mountWarmupChecklist, mountWorkoutToolsCard, mountFocusShell, mountSessionSummary, mountPersonalRecords, mountStrengthProgress, mountTrainingHeatmap, mountAchievements, mountBodyMetrics, mountPartnerApp, mountSchedulePlanner,mountSessionPlayer,unmountSessionPlayer,mountCoachCard,mountCalibrationSheet} from "./ui-components.js?v=h96dd53d0e4f3";
+} from "./programming.js?v=h676986ade5f8";
+import { mountSocial, mountProfileSettings, mountPlan, mountExerciseCard, mountReadinessCard, mountSessionFeelCard, mountWarmupChecklist, mountWorkoutToolsCard, mountFocusShell, mountSessionSummary, mountPersonalRecords, mountStrengthProgress, mountTrainingHeatmap, mountAchievements, mountBodyMetrics, mountPartnerApp, mountSchedulePlanner,mountSessionPlayer,unmountSessionPlayer,mountCoachCard,mountCalibrationSheet} from "./ui-components.js?v=h676986ade5f8";
 
 const DAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const TAB_TRAIN="train",TAB_PLAN="plan",TAB_PROGRESS="progress",TAB_YOU="you",TAB_SOCIAL="social";
@@ -1059,11 +1059,57 @@ function formatPrescribedLoad(ex){
     if(useMetric()&&(!u||uLow==="lb"||uLow==="lbs"))return`${Math.round((t/LB_PER_KG)*10)/10} kg`;
     return u?`${t} ${u}`:`${t} lb`;
   }
-  return String(t||"BW");
+  // No numeric load: keep the descriptor the planner chose ("band", "BW/band")
+  // instead of flattening every unloaded move to a bare "BW".
+  if(u&&!/^(lb|lbs|kg|kgs)$/i.test(u))return u;
+  return"BW";
+}
+/* The planner overloads `ex.unit` with three different jobs:
+     load unit   — "lb", "lb/hand", "band", "BW", "BW/band", "lb/band"
+     rep unit    — "sec", "sec/side", "min"  (then `reps` is a DURATION and
+                   `target` is still a load in lb)
+     run pace    — "9:07/mi", "sec (7:47/mi)" (then `target` is sec/mi)
+   Rendering all three as a load is why a 45-second plank read "3×45 @ BW",
+   a weighted carry read "3×35 @ 12 sec/side", and a 30-minute fartlek read
+   "1×30 @ 547 9:07/mi". Split the roles apart before formatting. */
+const _DUR_UNIT_SUFFIX={"sec":"s","secs":"s","second":"s","seconds":"s","sec/side":"s/side","secs/side":"s/side","min":" min","mins":" min","minute":" min","minutes":" min"};
+function unitRole(u){
+  const s=String(u||"").trim().toLowerCase();
+  if(!s)return"load";
+  if(s.includes("/mi"))return"pace";
+  if(_DUR_UNIT_SUFFIX[s])return"duration";
+  return"load";
+}
+/** What `ex.reps` actually counts, for labelling the player's stepper. */
+function repUnitOf(ex){
+  if(unitRole(ex&&ex.unit)!=="duration")return"reps";
+  const u=String(ex.unit).trim().toLowerCase();
+  if(u.includes("side"))return"sec/side";
+  return u.startsWith("min")?"min":"sec";
+}
+/** Pull a bare pace out of a unit string ("sec (7:47/mi)" → "7:47/mi"). */
+function paceFromUnit(u){
+  const m=String(u||"").match(/(\d+:\d{2}\s*\/\s*mi)/);
+  return m?m[1].replace(/\s+/g,""):String(u||"").trim();
 }
 function formatPrescribedRx(ex){
   if(!ex)return"";
-  let rx=`${ex.sets}×${ex.reps} @ ${formatPrescribedLoad(ex)}`;
+  const sets=Math.max(1,Number(ex.sets)||1);
+  const reps=Number(ex.reps)||0;
+  const role=unitRole(ex.unit);
+  let rx;
+  if(role==="pace"){
+    const pace=paceFromUnit(ex.unit);
+    // Continuous run: reps are minutes. Intervals: sets × each rep's duration.
+    rx=isRunTempoStyle(ex)?`${reps} min @ ${pace}`
+      :`${sets}×${Number(ex.target)>0?mmss(Number(ex.target)):"rep"} @ ${pace}`;
+  }else if(role==="duration"){
+    const suffix=_DUR_UNIT_SUFFIX[String(ex.unit).trim().toLowerCase()]||"s";
+    const load=Number(ex.target)>0?` @ ${formatLoadLbText(Number(ex.target))}`:"";
+    rx=(sets>1?`${sets}×${reps}${suffix}`:`${reps}${suffix}`)+load;
+  }else{
+    rx=`${sets}×${reps} @ ${formatPrescribedLoad(ex)}`;
+  }
   if(ex.tempo)rx+=` <span class="rx-tag rx-tag-tempo">${ex.tempo}</span>`;
   if(ex.setType)rx+=` <span class="rx-tag rx-tag-type">${ex.setType}</span>`;
   if(ex.isWarmup)rx=`<span class="rx-tag rx-tag-warmup">Warm-up</span> `+rx;
@@ -2096,7 +2142,38 @@ function runPlateCalc(totalInput,barInput){
 }
 function normalizeTabs(){if(tab==="dash"||tab==="ref"){tab=TAB_PROGRESS}else if(tab==="today"){tab=TAB_TRAIN;trainSub="workout"}else if(tab==="log"){tab=TAB_TRAIN;trainSub="log"}else if(tab==="program")tab=TAB_PLAN;else if(tab==="settings"){tab=TAB_YOU;youSub="settings"}else if(tab===TAB_SOCIAL){tab=TAB_YOU;youSub="community"}if(tab===TAB_YOU&&(youSub==="home"||youSub==="ref"))youSub="settings"}
 function isExLoggedToday(eid){const e=exById(eid),name=e?e.name:eid;const d=activeTrainIso();return S.logs.some(l=>l.date===d&&l.exercise===name)}
-function inferType(n){n=(n||"").toLowerCase();if(n.includes("bench")||n.includes("incline")||n.includes("close")||n.includes("dip"))return"bench";if((n.includes("squat")&&!n.includes("air"))||n.includes("bulgarian"))return"squat";if(n.includes("deadlift")||n.includes("rdl"))return"dead";if(n.includes("run")||n.includes("800")||n.includes("tempo")||n.includes("jog")||n.includes("cooper")||n.includes("trial")||n.includes("5k")||n.includes("mile")||n.includes("fartlek")||n.includes("interval"))return"run";return"acc"}
+/* ── Exercise classification ──────────────────────────────────────────────
+   The catalog is the source of truth. A logged name is matched against EX
+   first, so a move is never typed by substring luck: "Cable Crunch" is core
+   work even though "crunch" contains "run", and only moves the catalog tags
+   as "running" are paced. The regexes below are a fallback that only ever
+   sees names EX doesn't know (custom or legacy logs), and they use word
+   boundaries so the same class of bug can't reappear there either. */
+let _exNameIdx=null;
+function exByNameIndex(){
+  if(_exNameIdx)return _exNameIdx;
+  _exNameIdx=new Map();
+  try{for(const e of (EX||[]))_exNameIdx.set(String(e.name||"").toLowerCase().trim(),e)}catch(err){}
+  return _exNameIdx;
+}
+const _RE_DEAD=/\b(deadlift|deadlifts|rdl)\b/;
+const _RE_SQUAT=/\b(squat|squats|bulgarian)\b/;
+const _RE_BENCH=/\b(bench|incline|close-?grip|dip|dips)\b/;
+const _RE_RUN=/\b(run|runs|running|jog|jogging|sprint|sprints|tempo|fartlek|interval|intervals|cooper|time\s*trial|5k|10k|mile|miles|\d{3,4}m)\b/;
+/** Big-three bucket for trend/1RM grouping, or "" when it isn't one. */
+function liftBucketFromName(n){
+  if(_RE_DEAD.test(n))return"dead";
+  if(_RE_SQUAT.test(n)&&!/\bair\b/.test(n))return"squat";
+  if(_RE_BENCH.test(n))return"bench";
+  return"";
+}
+function inferType(n){
+  n=(n||"").toLowerCase().trim();
+  if(!n)return"acc";
+  const known=exByNameIndex().get(n);
+  if(known)return(known.tags||[]).includes("running")?"run":(liftBucketFromName(n)||"acc");
+  return liftBucketFromName(n)||(_RE_RUN.test(n)?"run":"acc");
+}
 /** True for programmed run/cardio moves that use pace (sec/mi) in tW/aW, not bar load. */
 function isRunExerciseName(name){return inferType(name)==="run"}
 /** Tempo-style prescription: reps hold duration in minutes. Otherwise (e.g. 800s) reps are intervals. */
@@ -5096,17 +5173,33 @@ function buildCoachProps(){
 }
 // ── Exercise library: a browsable destination for every movement ──
 const LIB_GROUPS=[["all","All"],["chest","Chest"],["back","Back"],["shoulders","Shoulders"],["arms","Arms"],["legs","Legs"],["glutes","Glutes"],["core","Core"],["cardio","Cardio"]];
+/* Muscle-group filing for the library. Driven by the exercise's own tags,
+   which are authored primary-group-first — not by search keywords (a row
+   whose kw list mentions "chest" is still a back move) and not by name
+   substrings ("Lateral Raise" starts with "lat" but is a shoulder move;
+   "Cable Crunch" contains "run" but is core). The name patterns below only
+   run for records with no group-bearing tag. */
+const LIB_TAG_GROUP={
+  running:"cardio",cardio:"cardio",conditioning:"cardio",
+  core:"core",abs:"core",obliques:"core","lower abs":"core",
+  glutes:"glutes",
+  legs:"legs",quads:"legs",hamstrings:"legs",calves:"legs",lower:"legs",
+  back:"back",posterior:"back",lats:"back",traps:"back",
+  chest:"chest",
+  shoulders:"shoulders",delts:"shoulders",
+  biceps:"arms",triceps:"arms",arms:"arms",forearms:"arms"
+};
 function libGroupOf(e){
-  const t=new Set([...(e.tags||[]),...(e.kw||[])].map(x=>String(x).toLowerCase()));
-  const nm=(e.name||"").toLowerCase();
-  if(t.has("run")||/run|interval|tempo|sprint|cardio|rowing machine|erg|bike|cycling|jump rope|burpee/.test(nm))return"cardio";
-  if(t.has("chest")||/bench|push-?up|fly|chest press/.test(nm))return"chest";
-  if(t.has("back")||t.has("pull")||t.has("posterior")||/row|pull|lat|deadlift/.test(nm))return"back";
-  if(t.has("shoulders")||/overhead|shoulder|lateral raise|face pull/.test(nm))return"shoulders";
-  if(t.has("triceps")||t.has("biceps")||/curl|tricep|extension/.test(nm))return"arms";
-  if(t.has("glutes")||/glute|hip thrust|bridge/.test(nm))return"glutes";
-  if(t.has("core")||t.has("abs")||/plank|crunch|leg raise|carry|ab /.test(nm))return"core";
-  if(t.has("legs")||t.has("lower")||t.has("hamstrings")||t.has("quads")||/squat|lunge|leg|calf/.test(nm))return"legs";
+  for(const t of ((e&&e.tags)||[])){const g=LIB_TAG_GROUP[String(t).toLowerCase()];if(g)return g}
+  const nm=((e&&e.name)||"").toLowerCase();
+  if(/\b(run|jog|sprint|tempo|interval|fartlek|cardio|erg|bike|cycling|jump rope|burpee)\b/.test(nm))return"cardio";
+  if(/\b(bench|push-?ups?|fly|chest press)\b/.test(nm))return"chest";
+  if(/\b(rows?|pull-?ups?|pulldown|deadlift)\b/.test(nm))return"back";
+  if(/\b(overhead|shoulder|lateral raise|face pull)\b/.test(nm))return"shoulders";
+  if(/\b(curls?|tricep|extension)\b/.test(nm))return"arms";
+  if(/\b(glute|hip thrust|bridge)\b/.test(nm))return"glutes";
+  if(/\b(plank|crunch|leg raise|carry)\b/.test(nm))return"core";
+  if(/\b(squats?|lunges?|legs?|calf)\b/.test(nm))return"legs";
   return "core";
 }
 let _libFilter="all";
@@ -5362,7 +5455,7 @@ function buildSessionPlayerProps(){
     if(homeBar&&lastW>0)lastW=snapToLadder(lastW,ladder); // open on a load this bar+plates can actually build
     let m={};try{m=exMedia(ex.eid)||{};}catch(e2){}
     let plateHtml="";try{plateHtml=run?"":(homeBar?homeGymPlateInlineHtml(lastW):(inlinePlateMathHtml(ex)||""));}catch(e3){}
-    return{eid:ex.eid,origEid:ex.originalEid||ex.eid,name,sets:Math.max(1,Number(ex.sets)||1),reps:Number(ex.reps)||(run?20:8),tReps:Number(ex.reps)||0,target:Number(ex.target)||0,weightLb:lastW,stepLb:run?5:Math.max(1,Number(e&&e.increment)||5),restSec:e&&e.rest?parseRestSec(e.rest):90,isRun:run,runTempo:run&&isRunTempoStyle(ex),doneSets,cue:(e&&e.howTo&&e.howTo[0])?String(e.howTo[0]).slice(0,120):"",rx:formatPrescribedRx(ex),howTo:(e&&e.howTo)?e.howTo.slice(0,6).map(String):[],videoUrl:m.video?openVideoUrl(m.video):"",plateHtml,ladder:homeBar?ladder:[],group:ex._abFinisher?"finisher":"main"};
+    return{eid:ex.eid,origEid:ex.originalEid||ex.eid,name,sets:Math.max(1,Number(ex.sets)||1),reps:Number(ex.reps)||(run?20:8),tReps:Number(ex.reps)||0,target:Number(ex.target)||0,weightLb:lastW,stepLb:run?5:Math.max(1,Number(e&&e.increment)||5),restSec:e&&e.rest?parseRestSec(e.rest):90,isRun:run,runTempo:run&&isRunTempoStyle(ex),doneSets,cue:(e&&e.howTo&&e.howTo[0])?String(e.howTo[0]).slice(0,120):"",rx:formatPrescribedRx(ex),howTo:(e&&e.howTo)?e.howTo.slice(0,6).map(String):[],videoUrl:m.video?openVideoUrl(m.video):"",plateHtml,ladder:homeBar?ladder:[],repUnit:repUnitOf(ex),group:ex._abFinisher?"finisher":"main"};
   });
   const wuSteps=plan.warmup?warmupStepsFromPlan(plan.warmup):[];
   const wuState=(S.warmupDoneByDate&&S.warmupDoneByDate[dayIso])||{};
@@ -7230,4 +7323,4 @@ function mkDay(slot,w){
   return out;
 }
 
-export { EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS, DEF, S, currentUser, persist, load, save, initFB, cloudPush, mkDay, todayPlanFiltered, applyLog, applyDayAdaptation, rollingPlanForDate, render, renderDash, renderToday, renderSettings, buildPlanProps, buildExerciseCardProps, buildSessionSummaryProps, buildPersonalRecordsProps, buildStrengthProgressProps, buildTrainingHeatmapProps, buildAchievementsProps, buildBodyMetricsProps, bindDash, bindToday, bindAuthUI, recordLoggedSet, tombstoneLogs, reprojectLogs };
+export { EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS, DEF, S, currentUser, persist, load, save, initFB, cloudPush, mkDay, todayPlanFiltered, applyLog, applyDayAdaptation, rollingPlanForDate, render, renderDash, renderToday, renderSettings, buildPlanProps, buildExerciseCardProps, buildSessionSummaryProps, buildPersonalRecordsProps, buildStrengthProgressProps, buildTrainingHeatmapProps, buildAchievementsProps, buildBodyMetricsProps, bindDash, bindToday, bindAuthUI, recordLoggedSet, tombstoneLogs, reprojectLogs, inferType, isRunExerciseName, libGroupOf, formatPrescribedRx, unitRole };

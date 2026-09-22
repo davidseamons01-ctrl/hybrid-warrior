@@ -1635,7 +1635,8 @@ function SessionPlayer(p3) {
     }
   };
   const elapsed = fmtClock((Date.now() - startTs.current) / 1e3);
-  const repLab = ex ? ex.runTempo ? "min" : ex.isRun ? "intervals" : "reps" : "reps";
+  const REP_UNIT_LABEL = { sec: "seconds", "sec/side": "sec / side", min: "minutes", reps: "reps" };
+  const repLab = ex ? ex.runTempo ? "min" : ex.isRun ? "intervals" : REP_UNIT_LABEL[ex.repUnit || "reps"] || "reps" : "reps";
   const R2 = 84, CIRC = 2 * Math.PI * R2;
   const wuAllChecked = wuChecked.every(Boolean);
   return /* @__PURE__ */ u3("div", { class: "sp-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Workout session", children: [

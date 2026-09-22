@@ -1,4 +1,4 @@
-const CACHE_NAME = "hybrid-warrior-h96dd53d0e4f3";
+const CACHE_NAME = "hybrid-warrior-h676986ade5f8";
 const APP_SHELL = [
   "./",
   "./index.html",

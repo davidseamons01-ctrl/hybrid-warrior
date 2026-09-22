@@ -152,7 +152,18 @@ var EX_EQUIP = {
   bike_erg: "machine",
   jump_rope: "bodyweight",
   box_jump: "bodyweight",
-  wall_ball: "machine"
+  wall_ball: "machine",
+  // Sculpt / 28-day catalog. These need an implement but were never mapped, so
+  // exerciseNeeds() read them as bodyweight — they survived an "I don't have
+  // dumbbells" filter and skipped load tracking. SUBS already treats champagne
+  // as the bands option for ohp and hip_thrust as the dumbbell option for rdl.
+  db_leg_raise: "dumbbell",
+  cross_press: "dumbbell",
+  suitcase: "dumbbell",
+  kb_around: "kettlebell",
+  hip_thrust: "dumbbell",
+  clamshell: "bands",
+  champagne: "bands"
 };
 function exerciseNeeds(eid) {
   return EX_EQUIP[eid] || "bodyweight";

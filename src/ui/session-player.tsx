@@ -27,6 +27,7 @@ export interface PlayerExercise {
   videoUrl: string;   // watch URL, "" if none
   plateHtml: string;  // trusted plate-math HTML, "" if none
   ladder?: number[];  // home-gym: sorted buildable total loads (lb); load steps snap to these
+  repUnit?: "reps" | "sec" | "min" | "sec/side";  // what `reps` counts — a hold is seconds, not reps
   group: "main" | "finisher";
 }
 
@@ -219,7 +220,12 @@ function SessionPlayer(p: SessionPlayerProps) {
   };
 
   const elapsed = fmtClock((Date.now() - startTs.current) / 1000);
-  const repLab = ex ? (ex.runTempo ? "min" : ex.isRun ? "intervals" : "reps") : "reps";
+  // A timed hold counts seconds, not reps — labelling a 45s plank "45 reps"
+  // is the same confusion as pacing a crunch.
+  const REP_UNIT_LABEL: Record<string, string> = { sec: "seconds", "sec/side": "sec / side", min: "minutes", reps: "reps" };
+  const repLab = ex
+    ? (ex.runTempo ? "min" : ex.isRun ? "intervals" : REP_UNIT_LABEL[ex.repUnit || "reps"] || "reps")
+    : "reps";
   const R = 84, CIRC = 2 * Math.PI * R;
   const wuAllChecked = wuChecked.every(Boolean);
 
