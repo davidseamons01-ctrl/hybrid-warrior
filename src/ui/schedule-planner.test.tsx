@@ -30,18 +30,18 @@ function mount(over: Partial<SchedulePlannerProps> = {}) {
 describe("SchedulePlanner", () => {
   it("renders a row per day, the training-day count, and equipment only on session days", () => {
     const { el } = mount();
-    expect(el.querySelectorAll(".sp-row").length).toBe(3);
-    expect(el.querySelector(".sp-count")!.textContent).toContain("2 training days");
-    expect(el.querySelectorAll(".sp-equip").length).toBe(2); // Mon + Tue have sessions; Wed is rest
-    expect(el.querySelector(".sp-row.today")).toBeTruthy();
+    expect(el.querySelectorAll(".wk-row").length).toBe(3);
+    expect(el.querySelector(".wk-count")!.textContent).toContain("2 training days");
+    expect(el.querySelectorAll(".wk-equip").length).toBe(2); // Mon + Tue have sessions; Wed is rest
+    expect(el.querySelector(".wk-row.today")).toBeTruthy();
   });
 
   it("applies the edited board (slot change + rest + equipment) on Apply", async () => {
     const { el, actions } = mount();
-    selectVal(el, ".sp-row:nth-child(1) .sp-slot", "rest"); await flush(); // Mon → rest
-    selectVal(el, ".sp-row:nth-child(3) .sp-slot", "SR"); await flush();   // Wed → Speed Work
-    selectVal(el, ".sp-row:nth-child(3) .sp-equip", "home"); await flush(); // Wed at home
-    click(el.querySelector(".sp-apply"));
+    selectVal(el, ".wk-row:nth-child(1) .wk-slot", "rest"); await flush(); // Mon → rest
+    selectVal(el, ".wk-row:nth-child(3) .wk-slot", "SR"); await flush();   // Wed → Speed Work
+    selectVal(el, ".wk-row:nth-child(3) .wk-equip", "home"); await flush(); // Wed at home
+    click(el.querySelector(".wk-apply"));
     const board = actions.apply.mock.calls[0][0] as PlannerDay[];
     expect(board[0].slot).toBeNull();              // Mon rested
     expect(board[2].slot).toBe("SR");              // Wed assigned
@@ -50,15 +50,15 @@ describe("SchedulePlanner", () => {
 
   it("updates the live training-day count as sessions are toggled", async () => {
     const { el } = mount();
-    selectVal(el, ".sp-row:nth-child(1) .sp-slot", "rest"); await flush();
-    expect(el.querySelector(".sp-count")!.textContent).toContain("1 training day");
+    selectVal(el, ".wk-row:nth-child(1) .wk-slot", "rest"); await flush();
+    expect(el.querySelector(".wk-count")!.textContent).toContain("1 training day");
   });
 
   it("save-as-default and cancel route to their handlers", () => {
     const { el, actions } = mount();
-    click(el.querySelector(".sp-save-default"));
+    click(el.querySelector(".wk-save-default"));
     expect(actions.saveDefault).toHaveBeenCalledTimes(1);
-    click(el.querySelector(".sp-cancel"));
+    click(el.querySelector(".wk-cancel"));
     expect(actions.cancel).toHaveBeenCalledTimes(1);
   });
 });

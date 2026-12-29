@@ -18,7 +18,8 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isUser(uid) { return signedIn() && request.auth.uid == uid; }
 
-    // ── Per-user app state (logs, settings, program). Private to its owner. ──
+    // ── Per-user app state. Private to its owner. The workout history lives in
+    //    hw/{uid}/history/{YYYY-MM}, one document a month. ──
     match /hw/{uid} {
       allow read, write: if isUser(uid);
       match /{sub=**} { allow read, write: if isUser(uid); }
@@ -33,8 +34,17 @@ service cloud.firestore {
     // ── Community feed. Anyone signed-in can read + heart; author owns the post. ──
     match /community_posts/{postId} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.auth.uid == request.resource.data.uid;
-      allow update: if signedIn(); // hearts (heartedBy) — author-id is immutable below
+      allow create: if signedIn() && request.auth.uid == request.resource.data.uid
+                       && request.resource.data.text is string && request.resource.data.text.size() <= 280
+                       && request.resource.data.get('heartedBy', []).size() == 0;
+      // The only change anyone may make is to add or remove their own heart.
+      function hearts(d) { return d.get('heartedBy', []).toSet(); }
+      allow update: if signedIn()
+                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts', 'heartedBy'])
+                       && hearts(request.resource.data).difference(hearts(resource.data)).hasOnly([request.auth.uid])
+                       && hearts(resource.data).difference(hearts(request.resource.data)).hasOnly([request.auth.uid])
+                       && request.resource.data.hearts == hearts(request.resource.data).size()
+                       && request.resource.data.heartedBy.size() == hearts(request.resource.data).size();
       allow delete: if signedIn() && request.auth.uid == resource.data.uid;
     }
 
@@ -43,35 +53,46 @@ service cloud.firestore {
     // ════════════════════════════════════════════════════════════════════════
 
     // A short, TTL'd code that maps to a session. The code itself is the secret,
-    // so any signed-in user who knows it may read; only the host creates/clears it.
+    // so any signed-in user who knows it may look it up, but nobody may list codes.
     match /session_codes/{code} {
-      allow read:   if signedIn();
+      allow get:    if signedIn();
+      allow list:   if false;
       allow create: if signedIn() && request.auth.uid == request.resource.data.hostUid;
       allow delete: if signedIn() && request.auth.uid == resource.data.hostUid;
       allow update: if false;
     }
 
-    // The live session doc. Session ids are unguessable randoms; the join code is
-    // the real gate. Reads are allowed to any signed-in user (needed so a guest
-    // can load the doc to join); creation is host-only; updates require that the
-    // writer is a participant *after* the write (lets a guest add only themselves);
-    // deletion is host-only.
+    // The live session doc. Anyone signed in who knows the id may open it (a guest
+    // has to load it to join) but nobody may list sessions. People already in the
+    // session may change it, except who the host is, who else is in it, and what
+    // other people's entries say. Someone joining may add their own entry only.
     match /partner_sessions/{sessionId} {
-      function isParticipantAfter() {
-        return signedIn() && request.auth.uid in request.resource.data.participants;
-      }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
       function isParticipantNow() {
         return signedIn() && request.auth.uid in resource.data.participants;
       }
-      allow read:   if signedIn();
+      // Whatever happens to participants, only the writer's own entry differs.
+      function onlyOwnEntry() {
+        return request.resource.data.participants.diff(resource.data.participants)
+          .affectedKeys().hasOnly([request.auth.uid]);
+      }
+      function isJoining() {
+        return signedIn() && !(request.auth.uid in resource.data.participants)
+          && request.auth.uid in request.resource.data.participants
+          && changed().hasOnly(['participants', 'updatedAt']);
+      }
+      allow get:    if signedIn();
+      allow list:   if false;
       allow create: if signedIn() && request.auth.uid == request.resource.data.hostUid
-                       && request.auth.uid in request.resource.data.participants;
-      allow update: if isParticipantNow() || isParticipantAfter();
+                       && request.resource.data.participants.keys().hasOnly([request.auth.uid]);
+      allow update: if (isParticipantNow() || isJoining()) && onlyOwnEntry()
+                       && request.resource.data.hostUid == resource.data.hostUid;
       allow delete: if signedIn() && request.auth.uid == resource.data.hostUid;
 
       // Live set feed — append-only, attributed to the writer; participants only.
       match /feed/{eventId} {
-        allow read: if signedIn();
+        allow read: if signedIn()
+                         && request.auth.uid in get(/databases/$(database)/documents/partner_sessions/$(sessionId)).data.participants;
         allow create: if signedIn()
                          && request.auth.uid == request.resource.data.uid
                          && request.auth.uid in get(/databases/$(database)/documents/partner_sessions/$(sessionId)).data.participants;

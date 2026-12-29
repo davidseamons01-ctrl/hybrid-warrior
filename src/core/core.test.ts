@@ -47,10 +47,10 @@ describe("equipment & substitution", () => {
     expect(s.has("bodyweight")).toBe(true);
   });
   it("array inventory gains bodyweight", () => expect(equipmentSet(["barbell"]).has("bodyweight")).toBe(true));
-  it("bench → incline_db at home", () => expect(substituteEid("bench", "home")).toBe("incline_db"));
+  it("bench → floor press with dumbbells and no bench", () => expect(substituteEid("bench", "home")).toBe("db_floor_press"));
   it("bench → pushup bodyweight-only", () => expect(substituteEid("bench", "none")).toBe("pushup"));
   it("squat stays at gym", () => expect(substituteEid("squat", "gym")).toBe("squat"));
-  it("deadlift → rdl at home", () => expect(substituteEid("deadlift", "home")).toBe("rdl"));
+  it("deadlift → dumbbell rdl at home", () => expect(substituteEid("deadlift", "home")).toBe("db_rdl"));
   it("machine user → machine press for bench", () => expect(substituteEid("bench", ["machine", "bodyweight"])).toBe("machine_chest_press"));
   it("machine user → leg press for squat", () => expect(substituteEid("squat", ["machine", "bodyweight"])).toBe("leg_press"));
   it("kettlebell user → swing for deadlift", () => expect(substituteEid("deadlift", ["kettlebell", "bodyweight"])).toBe("kb_swing"));

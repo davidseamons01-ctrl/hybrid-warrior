@@ -26,12 +26,12 @@ function SessionSummary(p: SessionSummaryProps) {
     <div class="ss-overlay" role="dialog" aria-modal="true" aria-labelledby="ss-title" onClick={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
       <div class="ss-card">
         <button type="button" class="ss-close" aria-label="Close" onClick={() => p.onClose()}>×</button>
-        <div class="ss-kicker">✓ Session Complete</div>
+        <div class="ss-kicker">Session complete</div>
         <div class="ss-date" id="ss-title">{p.dateLabel}</div>
 
         <div class="ss-hero">
           <div class="ss-hero-num">{p.volume}</div>
-          <div class="ss-hero-lbl">{p.volumeUnit} total volume</div>
+          <div class="ss-hero-lbl">{p.volumeUnit}</div>
         </div>
 
         <div class="ss-stats">
@@ -45,7 +45,7 @@ function SessionSummary(p: SessionSummaryProps) {
 
         {p.prs.length ? (
           <div class="ss-section ss-prs">
-            <div class="ss-section-lbl">🏆 Personal Records</div>
+            <div class="ss-section-lbl">New bests</div>
             {p.prs.map((pr, i) => (
               <div class="ss-pr-row" key={i}>
                 <span class="ss-pr-name">{pr.name}</span>
@@ -63,10 +63,10 @@ function SessionSummary(p: SessionSummaryProps) {
           <div class="ss-anatomy" dangerouslySetInnerHTML={{ __html: p.anatomyHtml }} />
         </div>
 
-        {p.adaptationApplied ? <p class="ss-adapt">Adaptation applied — tomorrow's targets are updated.</p> : null}
+        {p.adaptationApplied ? <p class="ss-adapt">Your next targets are updated.</p> : null}
 
         <div class="ss-actions">
-          <button type="button" class="btn btn-secondary-solid btn-block" onClick={() => p.onViewLog()}>View log</button>
+          <button type="button" class="btn btn-secondary-solid btn-block" onClick={() => p.onViewLog()}>See your sets</button>
           <button type="button" class="btn btn-cta btn-block" onClick={() => p.onClose()}>Done</button>
         </div>
       </div>

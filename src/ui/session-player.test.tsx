@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render } from "preact";
 import { SessionPlayer, type SessionPlayerProps, type PlayerExercise } from "./session-player";
 
@@ -22,7 +22,8 @@ function mount(over: Partial<SessionPlayerProps> = {}, actions: Partial<SessionP
     finisherText: "",
     formatW: (lb) => `${lb} lb`,
     actions: {
-      logSet: vi.fn(async () => ({ ok: true })), toggleWarmup: vi.fn(),
+      logSet: vi.fn(async () => ({ ok: true, id: "set" + ++nextId })), rateSet: vi.fn(async () => true), removeSet: vi.fn(async () => true), editSet: vi.fn(async () => true),
+      logRun: vi.fn(async () => ({ ok: true, id: "run1" })), toggleWarmup: vi.fn(),
       addFinisher: vi.fn(async () => []),
       getAlternatives: vi.fn(async () => [{ eid: "front_squat", name: "Front Squat", tag: "quads" }]),
       swapExercise: vi.fn(async () => [mkEx({ eid: "front_squat", name: "Front Squat" })]),
@@ -38,7 +39,30 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const btn = (el: HTMLElement, text: string) =>
   [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
 
+// This test environment has no localStorage of its own.
+const store = new Map<string, string>();
+vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k), clear: () => store.clear() });
+let nextId = 0;
+const type = (i: Element | null, v: string) => { (i as HTMLInputElement).value = v; i!.dispatchEvent(new Event("input", { bubbles: true })); };
+
 describe("SessionPlayer", () => {
+
+  it("alternates paired exercises set by set", async () => {
+    const { el } = mount({ exercises: [mkEx({ pair: "A" }), mkEx({ eid: "bench", name: "Bench Press", pair: "A" }), mkEx({ eid: "row", name: "Row", sets: 1 })] });
+    const order: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      order.push(el.querySelector(".sp-exname")!.textContent!);
+      btn(el, "Log set").click(); await flush();
+      btn(el, "Skip rest")?.click(); await flush();
+    }
+    expect(order).toEqual(["Back Squat", "Bench Press", "Back Squat", "Bench Press", "Row"]);
+  });
+
+  it("asks only for minutes when there is no load or pace", () => {
+    const { el } = mount({ exercises: [mkEx({ name: "Run-Walk", sets: 1, isRun: true, runTempo: true, timeOnly: true, note: "Run 2 minutes, walk 1." })] });
+    expect(el.querySelectorAll(".sp-adjust").length).toBe(1);
+    expect(el.textContent).toContain("Run 2 minutes, walk 1.");
+  });
   it("shows the first exercise with set counter and prescription", () => {
     const { el } = mount();
     expect(el.textContent).toContain("Back Squat");
@@ -75,7 +99,7 @@ describe("SessionPlayer", () => {
 
   it("how-to sheet opens with instructions and video link", async () => {
     const { el } = mount();
-    btn(el, "How to & video").click();
+    btn(el, "How to").click();
     await flush();
     expect(el.textContent).toContain("Bar on upper traps.");
     expect(el.querySelector(".sp-video-link")).toBeTruthy();
@@ -122,12 +146,24 @@ describe("SessionPlayer", () => {
     const { el, props } = mount({ exercises: [mkEx()] });
     btn(el, "Swap").click();
     await flush();
+    btn(el, "Someone's using it").click();
+    await flush();
     await flush();
     expect(el.textContent).toContain("Front Squat");
     (el.querySelector(".sp-swap-opt") as HTMLButtonElement).click();
     await flush();
     expect(props.actions.swapExercise).toHaveBeenCalled();
     expect((el.querySelector(".sp-exname") as HTMLElement).textContent).toBe("Front Squat");
+  });
+
+  it("shows the last load as a hint and recalculates plates for the load on screen", async () => {
+    const platesFor = vi.fn((lb: number) => `<b>plates for ${lb}</b>`);
+    const { el } = mount({ exercises: [mkEx({ lastLb: 275 })], platesFor });
+    expect(el.textContent).toContain("Last time 275 lb");
+    expect(el.textContent).toContain("plates for 65");
+    (el.querySelector('[aria-label="Increase load"]') as HTMLButtonElement).click();
+    await flush();
+    expect(el.textContent).toContain("plates for 70");
   });
 
   it("uncalibrated lift shows BW and + starts at the empty bar", async () => {
@@ -145,5 +181,105 @@ describe("SessionPlayer", () => {
     expect(el.textContent).toContain("Session complete");
     btn(el, "Finish session").click();
     expect(props.actions.finish).toHaveBeenCalled();
+  });
+
+  it("asks for effort after the set, during rest", async () => {
+    const { el, props } = mount();
+    expect(el.textContent).not.toContain("How was that?");
+    btn(el, "Log set").click(); await flush();
+    expect(el.querySelector('[role="radio"][aria-checked="true"]')).toBeNull();
+    btn(el, "Grind").click(); await flush();
+    expect(props.actions.rateSet).toHaveBeenCalledWith("set" + nextId, "hard");
+  });
+
+  it("undoes the last set in one tap from rest", async () => {
+    const { el, props } = mount();
+    btn(el, "Log set").click(); await flush();
+    btn(el, "Undo set").click(); await flush();
+    expect(props.actions.removeSet).toHaveBeenCalledWith("set" + nextId);
+    expect(el.textContent).toContain("Set 1 of 2");
+  });
+
+  it("fixes the last set from rest, and rejects an empty one", async () => {
+    const { el, props } = mount({ coached: true });
+    btn(el, "Log set").click(); await flush();
+    btn(el, "Fix last set").click(); await flush();
+    const [load, reps] = [...el.querySelectorAll(".rec-fields input")];
+    type(reps, ""); await flush(); btn(el, "Save change").click(); await flush();
+    expect(el.textContent).toContain("Enter reps.");
+    expect(props.actions.editSet).not.toHaveBeenCalled();
+    type(load, "70"); type(reps, "7"); await flush(); btn(el, "Save change").click(); await flush();
+    expect((props.actions.editSet as ReturnType<typeof vi.fn>).mock.calls[0][2]).toMatchObject({ weightLb: 70, reps: 7 });
+    expect(el.querySelector(".rec-list")!.textContent).toContain("70 lb × 7");
+  });
+
+  it("a skipped exercise stays skipped until you go back to it", async () => {
+    const { el } = mount();
+    btn(el, "Skip").click(); await flush();
+    expect(el.querySelector(".sp-exname")!.textContent).toBe("Bench Press");
+    btn(el, "Log set").click(); await flush();
+    expect(el.textContent).toContain("1 of 2 done");
+    btn(el, "Back Squat").click(); await flush();
+    expect(el.textContent).toContain("Set 1 of 2");
+  });
+
+  it("offers lighter, different or skip when something hurts", async () => {
+    const { el } = mount();
+    btn(el, "Swap").click(); await flush();
+    btn(el, "It hurts").click(); await flush(); await flush();
+    expect(el.textContent).toContain("Stop if the pain is sharp");
+    btn(el, "Same exercise, about 30% lighter").click(); await flush();
+    expect(el.textContent).toContain("45 lb");
+  });
+
+  it("keeps keyboard focus in the player and closes sheets with Escape", async () => {
+    const { el } = mount();
+    btn(el, "How to").click(); await flush();
+    const sheet = el.querySelector(".k-sheet") as HTMLElement;
+    expect(sheet.contains(document.activeElement)).toBe(true);
+    sheet.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await flush();
+    expect(el.querySelector(".k-sheet")).toBeNull();
+  });
+});
+
+describe("RunPlayer", () => {
+  const steps = [{ kind: "warmup" as const, label: "Warm up", sec: 600, cue: "Easy" }, { kind: "work" as const, label: "400 m · 1 of 1", sec: 120, cue: "Fast" }];
+  const run = mkEx({ eid: "intervals", name: "Interval Run", isRun: true, sets: 6, run: { steps, miles: 2, needsDistance: true } });
+  const field = (el: HTMLElement, label: string) => [...el.querySelectorAll("label")].find((l) => l.textContent!.startsWith(label))!.querySelector("input");
+  afterEach(() => { vi.useRealTimers(); localStorage.clear(); });
+
+  it("moves through the steps on its own and then asks what happened", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const tick = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); };
+    const { el, props } = mount({ exercises: [run] });
+    btn(el, "Start timer").click(); await tick(300);
+    expect(el.textContent).toContain("Warm up");
+    await tick(600_500);
+    expect(el.textContent).toContain("400 m · 1 of 1");
+    btn(el, "Pause").click(); await tick(300_000);
+    expect(el.textContent).toContain("Paused");
+    btn(el, "Keep going").click(); await tick(121_000);
+    expect(el.textContent).toContain("How did it go?");
+    type(field(el, "Distance"), "1.5"); await tick(10);
+    btn(el, "Save run").click(); await tick(50);
+    expect((props.actions.logRun as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({ miles: 1.5, seconds: 720, workDone: 1 });
+    expect(el.textContent).toContain("Session complete");
+  });
+
+  it("comes back to a running timer after a reload", async () => {
+    localStorage.setItem("hw5-run:intervals", JSON.stringify({ clock: { step: 0, stepStart: Date.now() - 630_000, pausedAt: null, spent: [] }, treadmill: false }));
+    const { el } = mount({ exercises: [run] });
+    expect(el.textContent).toContain("400 m · 1 of 1");
+  });
+
+  it("accepts a run entered by hand, but not an impossible one", async () => {
+    const { el, props } = mount({ exercises: [run] });
+    btn(el, "Already did it").click(); await flush();
+    type(field(el, "Distance"), "3"); type(field(el, "Time"), "5:00"); await flush();
+    btn(el, "Save run").click(); await flush();
+    expect(el.textContent).toContain("world record");
+    type(field(el, "Time"), "27:00"); await flush();
+    btn(el, "Save run").click(); await flush();
+    expect((props.actions.logRun as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({ miles: 3, seconds: 1620 });
   });
 });

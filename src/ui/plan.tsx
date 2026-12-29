@@ -48,7 +48,9 @@ export interface PlanProps {
   womenSimple: boolean;
   toggleLabel: string;
   context: { week: number; phaseName: string; slots: number; slotsPlural: boolean };
-  heatmap: PlanHeatmap;
+  weekCount: number;
+  lightWeeks: number[];
+  heatmap: PlanHeatmap | null;
   women: PlanWomenSummary | null;
   anchorSummaryHtml: string;
   nextDotsHtml: string;
@@ -188,8 +190,8 @@ function PlanView(props: PlanProps) {
         <div class="plan-context-card card section plan-signature">
           <div class="plan-context-inner">
             <div>
-              <div class="plan-context-kicker">The 13-week block · you are here</div>
-              <div class="plan-context-title">Week {c.week} of 13 · {c.phaseName}</div>
+              <div class="plan-context-kicker">Every week of your plan</div>
+              <div class="plan-context-title">Week {c.week} of {props.weekCount} · {c.phaseName}</div>
               <div class="plan-context-sub">{c.slots} session{c.slotsPlural ? "s" : ""} per training week · loads follow your logs</div>
             </div>
             <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -210,19 +212,19 @@ function PlanView(props: PlanProps) {
           </div>
         ) : null}
 
-        <div class="card plan-hide-simple" style="margin-bottom:10px">
+        {hm ? <div class="card plan-hide-simple" style="margin-bottom:10px">
           <div class="card-h"><h2>Where this block hits hardest</h2></div>
-          <p style="font-size:11px;color:var(--text3);margin:0 0 8px;line-height:1.45">Share of this block's sessions that train each area — higher % = more emphasis over the 13 weeks.</p>
+          <p style="font-size:11px;color:var(--text3);margin:0 0 8px;line-height:1.45">Share of this block's sessions that train each area — higher % = more emphasis over the block.</p>
           <div class="row" style="gap:14px">
             <div style="font-size:11px;color:var(--text2)">Glutes <b style="color:var(--mint)">{hm.glutes}%</b></div>
             <div style="font-size:11px;color:var(--text2)">Core <b style="color:var(--mint)">{hm.core}%</b></div>
             <div style="font-size:11px;color:var(--text2)">Back <b style="color:var(--mint)">{hm.back}%</b></div>
             <div style="font-size:11px;color:var(--text2)">Posture <b style="color:var(--mint)">{hm.posture}%</b></div>
           </div>
-        </div>
+        </div> : null}
 
         <div class="plan-timeline-wrap plan-hide-simple">
-          <div class="timeline" role="list" aria-label="Training weeks 1 to 13">
+          <div class="timeline" role="list" aria-label="Training weeks">
             {props.timeline.map((t) => (
               <div
                 key={t.week}
@@ -234,21 +236,12 @@ function PlanView(props: PlanProps) {
               >{t.week}</div>
             ))}
           </div>
-          <p class="plan-timeline-hint">Tap a number to expand that week · color = phase (legend below).</p>
+          <p class="plan-timeline-hint">Tap a number to expand that week.</p>
         </div>
 
         <p class="plan-hide-simple" style="font-size:11px;color:var(--text3);margin:8px 0 0;line-height:1.45">Weeks are <b style="color:var(--text2)">training weeks</b> ({c.slots} session{c.slotsPlural ? "s" : ""} each, in order from your start date — not Mon–Sun buckets).</p>
 
-        <details class="plan-phase-legend card section plan-hide-simple">
-          <summary class="plan-phase-legend-sum">How phase colors work</summary>
-          <p class="plan-phase-legend-note">Weeks <b>4</b> and <b>8</b> are deloads inside Hypertrophy and Strength. Week <b>13</b> is test / consolidation.</p>
-          <ul class="plan-phase-legend-list">
-            <li><span class="plan-phase-swatch tl-wk phase-hyp" aria-hidden="true"></span> Hypertrophy — weeks 1–4</li>
-            <li><span class="plan-phase-swatch tl-wk phase-str" aria-hidden="true"></span> Strength — weeks 5–8</li>
-            <li><span class="plan-phase-swatch tl-wk phase-peak" aria-hidden="true"></span> Peak — weeks 9–12</li>
-            <li><span class="plan-phase-swatch tl-wk phase-test" aria-hidden="true"></span> Test — week 13</li>
-          </ul>
-        </details>
+        {props.lightWeeks.length ? <p class="plan-hide-simple" style="font-size:12px;color:var(--text2);margin:8px 0 0">Lighter {props.lightWeeks.length > 1 ? "weeks" : "week"}: {props.lightWeeks.join(", ")}.</p> : null}
 
         <Html html={props.nextDotsHtml} />
       </div>

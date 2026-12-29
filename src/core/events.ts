@@ -28,6 +28,12 @@ export interface SetLoggedEvent {
   week?: number;
   score?: number;
   note?: string;
+  distance?: number;  // miles, runs only
+  hr?: number;
+  partner?: boolean;
+  shoe?: string;
+  runType?: string;   // workout | interval | test:* — what kind of run this was
+  rev?: number;       // edits: the highest revision of a logId wins
 }
 
 /** A tombstone: this logId should not appear in the projection. */
@@ -74,7 +80,19 @@ export function setLoggedFromLog(log: LiftLog): SetLoggedEvent {
   if (log.week != null) e.week = Number(log.week);
   if (log.score != null) e.score = Number(log.score);
   if (log.note != null) e.note = String(log.note);
+  if (Number(log.aDist) > 0) e.distance = Number(log.aDist);
+  if (Number(log.aHR) > 0) e.hr = Number(log.aHR);
+  if (log.partnerSession) e.partner = true;
+  if (log.shoeId) e.shoe = String(log.shoeId);
+  if (log.runType) e.runType = String(log.runType);
   return e;
+}
+
+/** An edit: same logId, its own event id, and a revision that beats the original. */
+export function editedLogEvent(log: LiftLog, now?: number): SetLoggedEvent {
+  const rev = now != null ? now : Date.now();
+  const e = setLoggedFromLog(log);
+  return { ...e, id: `${e.id}_r${rev}`, rev };
 }
 
 /** Build a delete tombstone for a logId (ts injectable for determinism). */
@@ -101,5 +119,10 @@ export function eventToLog(e: SetLoggedEvent): LiftLog {
   if (e.week !== undefined) log.week = e.week;
   if (e.score !== undefined) log.score = e.score;
   if (e.note !== undefined) log.note = e.note;
+  if (e.distance !== undefined) log.aDist = e.distance;
+  if (e.hr !== undefined) log.aHR = e.hr;
+  if (e.partner) log.partnerSession = true;
+  if (e.shoe) log.shoeId = e.shoe;
+  if (e.runType) log.runType = e.runType;
   return log;
 }

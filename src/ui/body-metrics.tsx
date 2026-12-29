@@ -51,7 +51,7 @@ function BodyMetrics(p: BodyMetricsProps) {
             </div>
           ) : null}
         </div>
-      ) : null}
+      ) : <p class="k-sub">Add your weight below to see it change over time.</p>}
 
       {p.comp.length ? (
         <div class={"bm-comp" + (p.hasWeight ? "" : " bm-comp-top")}>

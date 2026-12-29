@@ -31,37 +31,37 @@ function SchedulePlanner(p: SchedulePlannerProps) {
   const a = p.actions;
 
   return (
-    <div class="sp-overlay" role="dialog" aria-modal="true" aria-label="Weekly schedule planner" onClick={(e) => { if (e.target === e.currentTarget) a.cancel(); }}>
-      <div class="sp-sheet">
-        <div class="sp-head">
-          <div><h2>Plan your week</h2><span class="sp-week">{p.weekLabel}</span></div>
-          <span class="sp-count">{trainingDays} training day{trainingDays === 1 ? "" : "s"}</span>
+    <div class="wk-overlay" role="dialog" aria-modal="true" aria-label="Weekly schedule planner" onClick={(e) => { if (e.target === e.currentTarget) a.cancel(); }}>
+      <div class="wk-sheet">
+        <div class="wk-head">
+          <div><h2>Plan your week</h2><span class="wk-week">{p.weekLabel}</span></div>
+          <span class="wk-count">{trainingDays} training day{trainingDays === 1 ? "" : "s"}</span>
         </div>
-        <p class="sp-sub">Put each session on the day that fits — or set a day to Rest. Switch a day to Home if you won't have your full gym; the workout adapts.</p>
+        <p class="wk-sub">Put each session on the day that fits — or set a day to Rest. Switch a day to Home if you won't have your full gym; the workout adapts.</p>
 
-        <div class="sp-rows">
+        <div class="wk-rows">
           {board.map((d, i) => (
-            <div class={`sp-row${d.slot ? " on" : ""}${d.isToday ? " today" : ""}`} key={d.date}>
-              <div class="sp-day">{d.label}{d.isToday ? <span class="sp-today">today</span> : null}</div>
-              <select class="sp-slot input-sm" value={d.slot ?? "rest"} onChange={(e) => set(i, { slot: (e.target as HTMLSelectElement).value === "rest" ? null : (e.target as HTMLSelectElement).value })}>
+            <div class={`wk-row${d.slot ? " on" : ""}${d.isToday ? " today" : ""}`} key={d.date}>
+              <div class="wk-day">{d.label}{d.isToday ? <span class="wk-today">today</span> : null}</div>
+              <select class="wk-slot input-sm" value={d.slot ?? "rest"} onChange={(e) => set(i, { slot: (e.target as HTMLSelectElement).value === "rest" ? null : (e.target as HTMLSelectElement).value })}>
                 <option value="rest">Rest / off</option>
                 {p.sessionOptions.map((o) => <option value={o.slot} key={o.slot}>{o.label}</option>)}
               </select>
               {d.slot ? (
-                <select class="sp-equip input-sm" value={d.equip || p.equipOptions[0]?.value} onChange={(e) => set(i, { equip: (e.target as HTMLSelectElement).value })}>
+                <select class="wk-equip input-sm" value={d.equip || p.equipOptions[0]?.value} onChange={(e) => set(i, { equip: (e.target as HTMLSelectElement).value })}>
                   {p.equipOptions.map((o) => <option value={o.value} key={o.value}>{o.label}</option>)}
                 </select>
-              ) : <span class="sp-rest-lbl">—</span>}
+              ) : <span class="wk-rest-lbl">—</span>}
             </div>
           ))}
         </div>
 
-        <div class="sp-actions">
-          <button type="button" class="btn btn-ghost sp-cancel" onClick={() => a.cancel()}>Cancel</button>
-          <button type="button" class="btn btn-secondary-solid sp-save-default" disabled={!!p.busy} onClick={() => a.saveDefault(board)}>Save as my default</button>
-          <button type="button" class="btn btn-cta sp-apply" disabled={!!p.busy} onClick={() => a.apply(board)}>Apply to this week</button>
+        <div class="wk-actions">
+          <button type="button" class="btn btn-ghost wk-cancel" onClick={() => a.cancel()}>Cancel</button>
+          <button type="button" class="btn btn-secondary-solid wk-save-default" disabled={!!p.busy} onClick={() => a.saveDefault(board)}>Save as my default</button>
+          <button type="button" class="btn btn-cta wk-apply" disabled={!!p.busy} onClick={() => a.apply(board)}>Apply to this week</button>
         </div>
-        <p class="sp-foot">“Apply to this week” changes just this week. “Save as my default” makes this your standing weekly pattern going forward.{p.canReset && p.actions.reset ? <> · <button type="button" class="sp-reset" onClick={() => p.actions.reset!()}>Back to my program’s automatic schedule</button></> : null}</p>
+        <p class="wk-foot">“Apply to this week” changes just this week. “Save as my default” makes this your standing weekly pattern going forward.{p.canReset && p.actions.reset ? <> · <button type="button" class="wk-reset" onClick={() => p.actions.reset!()}>Back to my program’s automatic schedule</button></> : null}</p>
       </div>
     </div>
   );

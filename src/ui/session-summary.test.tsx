@@ -43,7 +43,7 @@ describe("SessionSummary", () => {
   it("passes through the muscle map and shows the adaptation note", () => {
     const el = mount();
     expect(el.querySelector(".ss-anatomy .anat")).toBeTruthy();
-    expect(el.textContent).toContain("Adaptation applied");
+    expect(el.textContent).toContain("next targets are updated");
   });
 
   it("shows feel / cardio lines only when provided", () => {
@@ -52,13 +52,13 @@ describe("SessionSummary", () => {
     expect([...el.querySelectorAll(".ss-line")].length).toBe(2);
   });
 
-  it("Done / close / backdrop fire onClose; View log fires onViewLog", () => {
+  it("Done / close / backdrop fire onClose; See your sets fires onViewLog", () => {
     const onClose = vi.fn(), onViewLog = vi.fn();
     const el = mount({ onClose, onViewLog });
     click(el.querySelector(".ss-close"));
     click([...el.querySelectorAll("button")].find((b) => b.textContent === "Done")!);
     click(el.querySelector(".ss-overlay")); // backdrop (event target === overlay)
-    click([...el.querySelectorAll("button")].find((b) => b.textContent === "View log")!);
+    click([...el.querySelectorAll("button")].find((b) => b.textContent === "See your sets")!);
     expect(onClose).toHaveBeenCalledTimes(3);
     expect(onViewLog).toHaveBeenCalledTimes(1);
   });

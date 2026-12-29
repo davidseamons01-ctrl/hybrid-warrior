@@ -34,6 +34,7 @@ function mount(over: Partial<PlanProps> = {}, actions: Partial<PlanActions> = {}
   const props: PlanProps = {
     compact: false, womenSimple: false, toggleLabel: "Simpler view",
     context: { week: 1, phaseName: "Hypertrophy", slots: 3, slotsPlural: true },
+    weekCount: 13, lightWeeks: [4, 8],
     heatmap: { glutes: 12, core: 9, back: 7, posture: 5 },
     women: null,
     anchorSummaryHtml: "<div class='anchor'>anchor</div>",

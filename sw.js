@@ -1,4 +1,4 @@
-const CACHE_NAME = "hybrid-warrior-h676986ade5f8";
+const CACHE_NAME = "hybrid-warrior-h3b3012986fc1";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -14,7 +14,8 @@ const APP_SHELL = [
   "./js/exercises.js",
   "./js/programming.js",
   "./js/ui-components.js",
-  "./watch.html"
+  "./watch.html",
+  "./js/watch.js"
 ];
 
 self.addEventListener("install", (event) => {

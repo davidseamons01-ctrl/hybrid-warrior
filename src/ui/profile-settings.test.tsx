@@ -12,14 +12,14 @@ const initial: ProfileFormValues = {
 
 const noopActions: ProfileSettingsActions = {
   save: () => {}, applyAppearance: () => {}, applyAccent: () => {}, applyUiMode: () => {}, applyUnits: () => {},
-  setAudioCues: () => {}, setAltitude: () => {}, setBiometric: () => true, resetAdaptation: () => {},
+  setAudioCues: () => {}, setAltitude: () => {}, setBiometric: () => true, openHomeKit: () => {}, resetAdaptation: () => {},
 };
 
 function mount(actions: Partial<ProfileSettingsActions> = {}, over: Partial<ProfileSettingsProps> = {}) {
   const el = document.createElement("div");
   const props: ProfileSettingsProps = {
     initial,
-    massLabel: "lb",
+    homeKit: "Not set", massLabel: "lb",
     isFemale: false,
     biometricAvailable: false,
     womenModeOptions: [["auto", "Auto"]],
@@ -30,27 +30,32 @@ function mount(actions: Partial<ProfileSettingsActions> = {}, over: Partial<Prof
   render(<ProfileSettings {...props} />, el);
   return el;
 }
+async function sheet(el: Element, name: string) {
+  ([...el.querySelectorAll(".set-row")].find((b) => b.textContent!.includes(name)) as HTMLButtonElement).click();
+  await flush();
+}
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("ProfileSettings", () => {
-  it("renders initial field values", () => {
+  it("renders initial field values", async () => {
     const el = mount();
+    await sheet(el, "Lifts and run");
     const nums = [...el.querySelectorAll('input[type="number"]')] as HTMLInputElement[];
     expect(nums[0].value).toBe("225"); // bench
     expect(el.querySelector('input.input-mmss') as HTMLInputElement).toBeTruthy();
     expect((el.querySelector('input.input-mmss') as HTMLInputElement).value).toBe("35:00");
   });
 
-  it("hides women-only fields for male, shows for female", () => {
-    expect(mount({}, { isFemale: false }).textContent).not.toContain("Women's Mode");
-    expect(mount({}, { isFemale: true }).textContent).toContain("Women's Mode");
+  it("shows the same fields whatever the profile type", () => {
+    expect(mount({}, { isFemale: true }).textContent).toBe(mount({}, { isFemale: false }).textContent);
   });
 
-  it("toggling light mode calls applyAppearance immediately", () => {
+  it("toggling light mode calls applyAppearance immediately", async () => {
     const applyAppearance = vi.fn();
     const el = mount({ applyAppearance });
-    const lightCb = el.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    await sheet(el, "Look and units");
+    const lightCb = el.querySelector('#s-light') as HTMLInputElement;
     lightCb.checked = true;
     lightCb.dispatchEvent(new Event("change", { bubbles: true }));
     expect(applyAppearance).toHaveBeenCalledWith(true, false);
@@ -59,38 +64,63 @@ describe("ProfileSettings", () => {
   it("Save collects the edited form", async () => {
     const save = vi.fn();
     const el = mount({ save });
+    await sheet(el, "Lifts and run");
     const bench = el.querySelector('input[type="number"]') as HTMLInputElement;
     bench.value = "235";
     bench.dispatchEvent(new Event("input", { bubbles: true }));
     await flush();
-    const btn = [...el.querySelectorAll("button")].find((b) => b.textContent?.includes("Save")) as HTMLButtonElement;
+    const btn = [...el.querySelectorAll("button")].find((b) => b.textContent === "Save") as HTMLButtonElement;
     btn.click();
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0][0].bench).toBe("235");
   });
 
-  it("changing experience mode calls applyUiMode immediately", () => {
+  it("changing experience mode calls applyUiMode immediately", async () => {
     const applyUiMode = vi.fn();
     const el = mount({ applyUiMode });
+    await sheet(el, "Look and units");
     const sel = [...el.querySelectorAll("select")].find((s) => [...s.options].some((o) => o.value === "coached")) as HTMLSelectElement;
     sel.value = "coached";
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     expect(applyUiMode).toHaveBeenCalledWith("coached");
   });
 
-  it("changing accent calls applyAccent immediately", () => {
+  it("changing accent calls applyAccent immediately", async () => {
     const applyAccent = vi.fn();
     const el = mount({ applyAccent });
+    await sheet(el, "Look and units");
     const sel = [...el.querySelectorAll("select")].find((s) => [...s.options].some((o) => o.value === "ocean")) as HTMLSelectElement;
     sel.value = "violet";
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     expect(applyAccent).toHaveBeenCalledWith("violet");
   });
 
-  it("reset adaptation button calls resetAdaptation", () => {
+  it("reset adaptation button calls resetAdaptation", async () => {
     const resetAdaptation = vi.fn();
     const el = mount({ resetAdaptation });
+    await sheet(el, "Load tuning");
     ([...el.querySelectorAll("button")].find((b) => b.textContent?.includes("Reset to 1.000")) as HTMLButtonElement).click();
     expect(resetAdaptation).toHaveBeenCalled();
+  });
+
+  it("closing a text sheet without saving keeps the old numbers", async () => {
+    const save = vi.fn(), el = mount({ save });
+    await sheet(el, "Lifts and run");
+    const bench = el.querySelector('input[type="number"]') as HTMLInputElement;
+    bench.value = "999"; bench.dispatchEvent(new Event("input", { bubbles: true }));
+    await flush();
+    (el.querySelector(".k-x") as HTMLButtonElement).click();
+    await flush();
+    expect(save).not.toHaveBeenCalled();
+    expect(el.textContent).toContain("225 / 315 / 405");
+  });
+  it("a switch is kept when its sheet closes", async () => {
+    const save = vi.fn(), el = mount({ save });
+    await sheet(el, "Privacy");
+    const cb = el.querySelector("#s-share-maxes") as HTMLInputElement;
+    cb.checked = false; cb.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    (el.querySelector(".k-x") as HTMLButtonElement).click();
+    expect(save.mock.calls[0][0].shareMaxes).toBe(false);
   });
 });

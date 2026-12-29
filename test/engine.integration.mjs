@@ -131,63 +131,21 @@ t("buildPlanProps builds a 13-week view-model for the Plan component (no throw)"
   }
 });
 
-t("buildExerciseCardProps builds a card view-model for a real prescribed exercise", () => {
-  if (typeof ui.buildExerciseCardProps !== "function") throw new Error("buildExerciseCardProps not exported");
-  const plan = ui.rollingPlanForDate("2026-06-08");
-  if (!plan.exs.length) throw new Error("seeded plan had no exercises to build a card from");
-  const vm = ui.buildExerciseCardProps(plan.exs[0], 0);
-  for (const k of ["exNm", "rxText", "repLab", "unit", "quickWVal", "gridWVal"]) {
-    if (typeof vm[k] !== "string") throw new Error(`card field ${k} should be a string, got ${typeof vm[k]}`);
-  }
-  for (const k of ["mainVideoHtml", "anatomyHtml", "plateMathHtml", "ghostHtml", "howBlockHtml"]) {
-    if (typeof vm[k] !== "string") throw new Error(`trusted-html field ${k} should be a string`);
-  }
-  if (typeof vm.runEx !== "boolean" || typeof vm.done !== "boolean") throw new Error("flags should be booleans");
-  if (!(vm.sets >= 1) || !(vm.activeSet >= 1)) throw new Error("sets/activeSet should be >= 1");
-});
-
 t("buildSessionSummaryProps recaps a real logged day (volume, counts, PRs)", () => {
   if (typeof ui.buildSessionSummaryProps !== "function") throw new Error("buildSessionSummaryProps not exported");
   const vm = ui.buildSessionSummaryProps("2026-06-08"); // seeded: bench 215x3, prior best 205
   if (typeof vm.volume !== "string" || typeof vm.volumeUnit !== "string") throw new Error("volume not formatted");
-  if (!Array.isArray(vm.stats) || vm.stats.length !== 4) throw new Error("expected 4 stats");
+  if (!Array.isArray(vm.stats) || vm.stats.length !== 3 || vm.stats.some((x) => x.label === "Streak")) throw new Error("expected sets, reps and lifts");
   if (!Array.isArray(vm.prs)) throw new Error("prs not an array");
   if (!vm.prs.some((p) => /bench/i.test(p.name))) throw new Error("expected a bench PR (215 > prior 205)");
   if (typeof vm.anatomyHtml !== "string") throw new Error("anatomyHtml not a string");
   if (typeof vm.dateLabel !== "string" || !vm.dateLabel) throw new Error("missing dateLabel");
 });
 
-t("buildPersonalRecordsProps builds a PR board from the log (e1RM big-3 + total)", () => {
-  if (typeof ui.buildPersonalRecordsProps !== "function") throw new Error("buildPersonalRecordsProps not exported");
-  const vm = ui.buildPersonalRecordsProps();
-  if (!Array.isArray(vm.big3) || vm.big3.length !== 3) throw new Error("expected 3 main lifts");
-  const bench = vm.big3.find((b) => /bench/i.test(b.label));
-  if (!bench || !bench.has) throw new Error("seeded bench logs should yield a bench PR");
-  if (!(Number(bench.e1rm) > 0)) throw new Error("bench e1RM should be > 0");
-  if (typeof vm.total !== "string" || !vm.totalHas) throw new Error("big-3 total should be present");
-  if (typeof vm.hasAny !== "boolean") throw new Error("hasAny flag missing");
-});
-
-t("buildStrengthProgressProps builds e1RM series + weekly volume from the log", () => {
-  if (typeof ui.buildStrengthProgressProps !== "function") throw new Error("buildStrengthProgressProps not exported");
-  const vm = ui.buildStrengthProgressProps();
-  if (!Array.isArray(vm.lifts) || vm.lifts.length !== 3) throw new Error("expected 3 lift series");
-  const bench = vm.lifts.find((l) => /bench/i.test(l.label));
-  if (!bench || !bench.has || bench.points.length < 2) throw new Error("bench should have a 2+ point e1RM trend");
-  if (typeof vm.volumeMax !== "number" || !Array.isArray(vm.volumeBars)) throw new Error("volume series malformed");
-  if (typeof vm.hasAny !== "boolean") throw new Error("hasAny flag missing");
-});
-
-t("buildTrainingHeatmapProps builds a 13-week grid + streak stats from the log", () => {
-  if (typeof ui.buildTrainingHeatmapProps !== "function") throw new Error("buildTrainingHeatmapProps not exported");
-  const vm = ui.buildTrainingHeatmapProps();
-  if (!Array.isArray(vm.weeks) || vm.weeks.length < 1) throw new Error("no week columns");
-  if (vm.windowWeeks !== 13) throw new Error("expected a 13-week window");
-  if (!(vm.totalDays >= 2)) throw new Error("seeded 2 training days should be counted");
-  for (const k of ["currentStreak", "longestStreak", "thisMonth", "totalDays"]) {
-    if (typeof vm[k] !== "number") throw new Error(`stat ${k} should be a number`);
-  }
-  if (typeof vm.hasAny !== "boolean") throw new Error("hasAny flag missing");
+t("buildProgressProps answers the question from the log", () => {
+  const p = ui.buildProgressProps();
+  if (!p.answer.text || !Array.isArray(p.lifts) || p.weeks.length !== 8 || p.volume.length !== 8) throw new Error("bad view-model: " + JSON.stringify(p.answer));
+  if (/undefined|NaN/.test(JSON.stringify(p))) throw new Error("a number is missing");
 });
 
 t("buildAchievementsProps builds the badge wall (earned/locked + progress)", () => {

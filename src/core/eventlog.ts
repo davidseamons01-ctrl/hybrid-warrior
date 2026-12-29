@@ -18,11 +18,12 @@ export function mergeEvents(a: WorkoutEvent[], b: WorkoutEvent[]): WorkoutEvent[
 export function projectLogs(events: WorkoutEvent[]): LiftLog[] {
   const deleted = new Set<string>();
   for (const e of events || []) if (e.type === "SetDeleted") deleted.add(e.logId);
-  // Last SetLogged per logId wins (supports edits); chronological by ts then date.
+  // Highest revision per logId wins (supports edits); chronological by ts then date.
   const latest = new Map<string, SetLoggedEvent>();
   for (const e of events || []) {
     if (e.type !== "SetLogged" || deleted.has(e.logId)) continue;
-    latest.set(e.logId, e);
+    const cur = latest.get(e.logId);
+    if (!cur || (e.rev || 0) >= (cur.rev || 0)) latest.set(e.logId, e);
   }
   return [...latest.values()]
     .sort((a, b) => a.ts - b.ts || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))

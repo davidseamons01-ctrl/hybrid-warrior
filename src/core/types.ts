@@ -22,10 +22,15 @@ export type Equipment =
   | "bands"
   | "pullup_bar"
   | "bench"
+  | "rack"        // squat stands or a rack to press and squat from
+  | "cable"       // cable stack or lat tower
+  | "treadmill" | "bike" | "rower"
+  | "dip_bars" | "box" | "jump_rope" | "medball"
   | "bodyweight";
 
-/** Stored equipment value: a precise inventory, or a legacy coarse string. */
-export type EquipmentInput = Equipment[] | string;
+/** Stored equipment value: an inventory, or a legacy coarse string. With "exact"
+ *  in the list nothing is assumed: a barbell doesn't imply a rack. */
+export type EquipmentInput = Array<Equipment | "exact"> | string;
 
 /** How a logged set felt (drives autoregulation). */
 export type LiftFeel = "easy" | "ok" | "hard";

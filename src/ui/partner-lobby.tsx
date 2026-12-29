@@ -34,7 +34,7 @@ function PartnerLobby(p: PartnerLobbyProps) {
             <span class={"pn-dot " + (x.online ? "pn-on" : "pn-off")} title={x.online ? "Online" : "Offline"}></span>
             <span class="pn-name">{x.name}</span>
             {x.role === "host" ? <span class="badge badge-ice pn-role">Host</span> : null}
-            {!x.maxesShared ? <span class="pn-noshare" title="Maxes not shared">🔒</span> : null}
+            {!x.maxesShared ? <span class="pn-noshare">Maxes private</span> : null}
             <span class={"pn-ready " + (x.ready ? "pn-is-ready" : "pn-not-ready")}>{x.ready ? "✓ Ready" : "Not ready"}</span>
           </div>
         ))}

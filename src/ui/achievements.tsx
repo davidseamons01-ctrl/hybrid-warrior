@@ -28,7 +28,7 @@ function AchievementsWall(p: AchievementsProps) {
       <div class="ach-grid">
         {p.badges.map((b, i) => (
           <div class={"ach-item " + (b.earned ? "ach-earned" : "ach-locked")} key={i}>
-            <div class="ach-icon">{b.icon}</div>
+            <div class="ach-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6" /><path d="M8.5 14 7 22l5-3 5 3-1.5-8" />{b.earned ? <path d="m9.5 9 1.8 1.8L14.8 7.3" /> : null}</svg></div>
             <div class="ach-title">{b.title}</div>
             <div class="ach-desc">{b.desc}</div>
             {b.earned ? (

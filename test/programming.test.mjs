@@ -41,8 +41,8 @@ t("home equipment set excludes barbell, includes bodyweight", () => {
 t("array inventory always gains bodyweight", () => {
   assert.ok(equipmentSet(["barbell"]).has("bodyweight"));
 });
-t("bench subs to incline_db with dumbbells only", () => {
-  assert.equal(substituteEid("bench", "home"), "incline_db");
+t("bench subs to a floor press with dumbbells and no bench", () => {
+  assert.equal(substituteEid("bench", "home"), "db_floor_press");
 });
 t("bench subs to pushup with bodyweight only", () => {
   assert.equal(substituteEid("bench", "none"), "pushup");
@@ -50,8 +50,8 @@ t("bench subs to pushup with bodyweight only", () => {
 t("squat stays squat at full gym", () => {
   assert.equal(substituteEid("squat", "gym"), "squat");
 });
-t("deadlift → rdl at home", () => {
-  assert.equal(substituteEid("deadlift", "home"), "rdl");
+t("deadlift → dumbbell rdl at home", () => {
+  assert.equal(substituteEid("deadlift", "home"), "db_rdl");
 });
 t("bodyweight move unaffected", () => {
   assert.equal(exerciseNeeds("pushup"), "bodyweight");
