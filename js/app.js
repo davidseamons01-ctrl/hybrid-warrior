@@ -1,10 +1,10 @@
-import "./exercises.js?v=h7a0cc5c676be";
-import { S, initFB } from "./state.js?v=h7a0cc5c676be";
-import { rollingPlanForDate } from "./engine.js?v=h7a0cc5c676be";
-import { bootstrapApp, render } from "./ui.js?v=h7a0cc5c676be";
+import "./exercises.js?v=hcc0b81d45d94";
+import { S, initFB } from "./state.js?v=hcc0b81d45d94";
+import { rollingPlanForDate } from "./engine.js?v=hcc0b81d45d94";
+import { bootstrapApp, render } from "./ui.js?v=hcc0b81d45d94";
 
 function ensurePremiumStylesheet() {
-  const href = "./css/styles.css?v=h7a0cc5c676be";
+  const href = "./css/styles.css?v=hcc0b81d45d94";
   if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((l) => (l.getAttribute("href") || "").indexOf("css/styles.css") !== -1)) return;
   const link = document.createElement("link");
   link.rel = "stylesheet";

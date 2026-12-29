@@ -24,9 +24,8 @@ function mount(over: Partial<AchievementsProps> = {}) {
 }
 
 describe("AchievementsWall", () => {
-  it("shows the unlocked count and renders every badge", () => {
+  it("renders every badge", () => {
     const el = mount();
-    expect(el.querySelector(".badge")!.textContent).toContain("2/4");
     expect(el.querySelectorAll(".ach-item").length).toBe(4);
   });
 

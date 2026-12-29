@@ -22,9 +22,9 @@ describe("ReadinessCard", () => {
   });
 
   it("shows the eased hint when fatigued, nudge hint when strong", () => {
-    expect(mount(<ReadinessCard readiness="fatigued" onSelect={() => {}} />).textContent).toContain("Loads eased");
-    expect(mount(<ReadinessCard readiness="strong" onSelect={() => {}} />).textContent).toContain("nudged up");
-    expect(mount(<ReadinessCard readiness="normal" onSelect={() => {}} />).textContent).not.toContain("eased");
+    expect(mount(<ReadinessCard readiness="fatigued" onSelect={() => {}} />).textContent).toContain("5% lighter");
+    expect(mount(<ReadinessCard readiness="strong" onSelect={() => {}} />).textContent).toContain("3% heavier");
+    expect(mount(<ReadinessCard readiness="normal" onSelect={() => {}} />).textContent).not.toContain("lighter");
   });
 });
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "hybrid-warrior-h7a0cc5c676be";
+const CACHE_NAME = "hybrid-warrior-hcc0b81d45d94";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -22,7 +22,7 @@ const APP_SHELL = [
 const VERSION = CACHE_NAME.split("-").pop();
 // Fonts and the sign-in library: other sites' files that never change at their address.
 const LIBS = "hw-libs-1";
-const isLib = (u) => u.hostname === "fonts.gstatic.com" || (u.hostname === "www.gstatic.com" && u.pathname.startsWith("/firebasejs/"));
+const isLib = (u) => u.hostname === "www.gstatic.com" && u.pathname.startsWith("/firebasejs/");
 const save = (name, request, resp) => { if (resp.ok) { const c = resp.clone(); caches.open(name).then((k) => k.put(request, c)).catch(() => {}); } return resp; };
 
 self.addEventListener("install", (event) => {
@@ -73,19 +73,10 @@ async function lib(request) {
   return stored || save(LIBS, request, await fetch(request));
 }
 
-async function fontList(request) {
-  const cache = await caches.open(LIBS), stored = await cache.match(request);
-  const net = fetch(request).then((r) => save(LIBS, request, r));
-  if (!stored) return net;
-  net.catch(() => {});
-  return stored;
-}
-
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.hostname === "fonts.googleapis.com") return event.respondWith(fontList(request));
   if (isLib(url)) return event.respondWith(lib(request));
   if (url.origin !== self.location.origin) return;
   if (request.mode === "navigate" || (request.headers.get("accept") || "").includes("text/html")) return event.respondWith(page(request));

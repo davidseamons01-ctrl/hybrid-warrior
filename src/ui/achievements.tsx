@@ -21,10 +21,6 @@ export interface AchievementsProps {
 function AchievementsWall(p: AchievementsProps) {
   return (
     <div class="ach-board card dash-span-full">
-      <div class="card-h">
-        <h2>Achievements</h2>
-        <span class="badge badge-fire">{p.earnedCount}/{p.totalCount} unlocked</span>
-      </div>
       <div class="ach-grid">
         {p.badges.map((b, i) => (
           <div class={"ach-item " + (b.earned ? "ach-earned" : "ach-locked")} key={i}>

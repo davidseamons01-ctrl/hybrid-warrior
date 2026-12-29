@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { GYM_BAR, loadBar } from "../core/plates";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render } from "preact";
 import { SessionPlayer, type SessionPlayerProps, type PlayerExercise } from "./session-player";
@@ -6,7 +7,7 @@ import { SessionPlayer, type SessionPlayerProps, type PlayerExercise } from "./s
 const mkEx = (over: Partial<PlayerExercise> = {}): PlayerExercise => ({
   eid: "squat", origEid: "squat", name: "Back Squat", sets: 2, reps: 8, tReps: 8, target: 65, weightLb: 65, stepLb: 5,
   restSec: 60, isRun: false, runTempo: false, doneSets: 0, cue: "Brace and sit back.", rx: "2×8 @ 65 lb",
-  howTo: ["Bar on upper traps.", "Sit back and down."], videoUrl: "https://youtube.com/watch?v=x", plateHtml: "", group: "main",
+  howTo: ["Bar on upper traps.", "Sit back and down."], videoUrl: "https://youtube.com/watch?v=x", group: "main",
   ...over,
 });
 
@@ -157,17 +158,17 @@ describe("SessionPlayer", () => {
   });
 
   it("shows the last load as a hint and recalculates plates for the load on screen", async () => {
-    const platesFor = vi.fn((lb: number) => `<b>plates for ${lb}</b>`);
+    const platesFor = vi.fn((lb: number) => loadBar(lb, GYM_BAR.lb));
     const { el } = mount({ exercises: [mkEx({ lastLb: 275 })], platesFor });
     expect(el.textContent).toContain("Last time 275 lb");
-    expect(el.textContent).toContain("plates for 65");
+    expect(el.textContent).toContain("10 lb each side");
     (el.querySelector('[aria-label="Increase load"]') as HTMLButtonElement).click();
     await flush();
-    expect(el.textContent).toContain("plates for 70");
+    expect(el.textContent).toContain("10 + 2.5 lb each side");
   });
 
   it("a lift with no weight yet asks for one, and + starts at the empty bar", async () => {
-    const { el } = mount({ exercises: [mkEx({ weightLb: 0, plateHtml: "<b>bar</b>" })] });
+    const { el } = mount({ exercises: [mkEx({ weightLb: 0, barbell: true })] });
     expect(el.textContent).toContain("Weight");
     (el.querySelector('[aria-label="Increase load"]') as HTMLButtonElement).click();
     await flush();

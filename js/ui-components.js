@@ -649,10 +649,10 @@ function Stepper(p3) {
     /* @__PURE__ */ u3("button", { type: "button", class: "k-step", "aria-label": `Decrease ${p3.name}`, onClick: () => p3.onStep(-1), children: "\u2212" }),
     /* @__PURE__ */ u3("div", { class: "k-stepper-val", "aria-live": "polite", children: [
       /* @__PURE__ */ u3("b", { children: p3.value }),
-      /* @__PURE__ */ u3("span", { children: p3.label }),
-      p3.children
+      p3.label ? /* @__PURE__ */ u3("span", { children: p3.label }) : null
     ] }),
-    /* @__PURE__ */ u3("button", { type: "button", class: "k-step", "aria-label": `Increase ${p3.name}`, onClick: () => p3.onStep(1), children: "+" })
+    /* @__PURE__ */ u3("button", { type: "button", class: "k-step", "aria-label": `Increase ${p3.name}`, onClick: () => p3.onStep(1), children: "+" }),
+    p3.children ? /* @__PURE__ */ u3("div", { class: "k-stepper-more", children: p3.children }) : null
   ] });
 }
 var FEELS = [["easy", "Too easy", "Easy"], ["ok", "Just right", "Solid"], ["hard", "Too hard", "Grind"]];
@@ -844,261 +844,51 @@ function mountProfileSettings(container, props) {
 }
 
 // src/ui/plan.tsx
-function Html({ html }) {
-  return /* @__PURE__ */ u3("div", { style: "display:contents", dangerouslySetInnerHTML: { __html: html } });
-}
-function ExRow({ ex, day, drag, setDrag, over, setOver, reorder }) {
-  const isDragging = !!drag && drag.eid === ex.eid && drag.date === day.dateIso;
-  const isOver = over === ex.eid && !!drag && drag.date === day.dateIso && drag.eid !== ex.eid;
-  const cls = "pw-ex-row pw-ex-drag" + (isDragging ? " pw-ex-dragging" : "") + (isOver ? " pw-ex-drop-over" : "");
-  return /* @__PURE__ */ u3(
-    "div",
-    {
-      class: cls,
-      draggable: true,
-      "data-date": day.dateIso,
-      "data-eid": ex.eid,
-      onDragStart: (e3) => {
-        setDrag({ eid: ex.eid, date: day.dateIso });
-        try {
-          e3.dataTransfer.setData("text/plain", ex.eid);
-          e3.dataTransfer.effectAllowed = "move";
-        } catch {
-        }
-      },
-      onDragOver: (e3) => {
-        if (!drag || drag.date !== day.dateIso) return;
-        e3.preventDefault();
-        try {
-          e3.dataTransfer.dropEffect = "move";
-        } catch {
-        }
-        if (over !== ex.eid) setOver(ex.eid);
-      },
-      onDragLeave: () => {
-        if (over === ex.eid) setOver(null);
-      },
-      onDrop: (e3) => {
-        if (!drag || drag.date !== day.dateIso) return;
-        e3.preventDefault();
-        const fromEid = drag.eid;
-        setOver(null);
-        if (fromEid && fromEid !== ex.eid) reorder(day.dateIso, fromEid, ex.eid);
-      },
-      onDragEnd: () => {
-        setDrag(null);
-        setOver(null);
-      },
-      children: [
-        /* @__PURE__ */ u3("span", { class: "pw-ex-drag-hint", "aria-hidden": "true", title: "Drag to reorder", children: "\u22EE\u22EE" }),
-        /* @__PURE__ */ u3("span", { class: `pw-phase-tag ${day.phaseClass}`, title: day.phaseName, children: day.phaseAbbrev }),
-        /* @__PURE__ */ u3("div", { class: "pw-ex-main", children: [
-          /* @__PURE__ */ u3("b", { children: ex.name }),
-          /* @__PURE__ */ u3("span", { dangerouslySetInnerHTML: { __html: ex.rx } })
-        ] })
-      ]
-    }
-  );
-}
-function DayCard({ day, drag, setDrag, over, setOver, reorder }) {
-  return /* @__PURE__ */ u3(
-    "div",
-    {
-      class: "pw-day" + (day.isToday ? " pw-day-today" : ""),
-      style: `border-left:3px solid ${day.phaseColor};padding-left:10px;border-radius:8px;box-sizing:border-box`,
-      children: [
-        /* @__PURE__ */ u3("div", { class: "pw-day-label", children: [
-          /* @__PURE__ */ u3("span", { class: "pw-date-line", style: `color:${day.phaseColor}`, children: day.dateLong }),
-          " ",
-          /* @__PURE__ */ u3("span", { class: "pw-day-dow", children: day.dow }),
-          " ",
-          /* @__PURE__ */ u3("span", { class: "pw-meta-muted", children: [
-            "\xB7 Sess ",
-            day.sessIdx,
-            "/",
-            day.total
-          ] }),
-          day.isToday ? /* @__PURE__ */ u3(S, { children: [
-            " ",
-            /* @__PURE__ */ u3("span", { class: "badge badge-ice pw-today-badge", children: "Today" })
-          ] }) : null,
-          day.estMin > 0 ? /* @__PURE__ */ u3(S, { children: [
-            " ",
-            /* @__PURE__ */ u3("span", { class: "pw-est-min", title: "Rough session length", children: [
-              "~",
-              day.estMin,
-              " min"
-            ] })
-          ] }) : null,
-          " ",
-          /* @__PURE__ */ u3("span", { class: "badge pw-focus-badge", title: "Session theme", children: day.focusHead })
-        ] }),
-        day.recovery ? /* @__PURE__ */ u3("div", { class: "pw-ex-row pw-ex-recovery", children: [
-          /* @__PURE__ */ u3("span", { class: `pw-phase-tag ${day.phaseClass}`, title: day.phaseName, children: day.phaseAbbrev }),
-          /* @__PURE__ */ u3("span", { children: "Recovery \u2014 walk or easy mobility" })
-        ] }) : day.exercises.map((ex) => /* @__PURE__ */ u3(ExRow, { ex, day, drag, setDrag, over, setOver, reorder }, ex.eid)),
-        day.finisher ? /* @__PURE__ */ u3("div", { class: "pw-finisher-block", role: "group", "aria-label": "Finisher", children: [
-          /* @__PURE__ */ u3("span", { class: "pw-finisher-label", children: "Finisher" }),
-          /* @__PURE__ */ u3("div", { class: "pw-finisher-txt", children: day.finisher })
-        ] }) : null
-      ]
-    }
-  );
-}
-function WeekCard({ wk, drag, setDrag, over, setOver, a: a3 }) {
-  return /* @__PURE__ */ u3("div", { class: "pw-card" + (wk.isCurrent ? " pw-current" : ""), children: [
-    /* @__PURE__ */ u3("div", { class: "pw-head", "data-w": wk.week, onClick: () => a3.toggleWeek(wk.week), children: [
-      /* @__PURE__ */ u3("span", { class: "arrow" + (wk.isOpen ? " open" : ""), children: "\u25B8" }),
-      /* @__PURE__ */ u3("span", { style: "font-weight:700;font-size:13px", children: [
-        "Week ",
-        wk.week
-      ] }),
-      /* @__PURE__ */ u3("span", { class: `badge ${wk.phaseBadgeClass}`, style: "font-size:9px", children: [
-        wk.phaseName,
-        wk.deload ? " \xB7 Deload" : ""
-      ] }),
-      wk.isCurrent ? /* @__PURE__ */ u3("span", { class: "badge badge-ice", style: "font-size:9px", children: "This training week" }) : null,
-      /* @__PURE__ */ u3("span", { style: "font-size:10px;color:var(--text3);margin-left:auto", children: wk.logLabel })
+function Day({ d: d3, reorder }) {
+  return /* @__PURE__ */ u3("section", { class: "aw-day", children: [
+    /* @__PURE__ */ u3("h3", { children: d3.focus }),
+    /* @__PURE__ */ u3("p", { children: [
+      d3.label,
+      d3.isToday ? " \xB7 Today" : "",
+      d3.estMin > 0 ? ` \xB7 ${d3.estMin} min` : ""
     ] }),
-    /* @__PURE__ */ u3("div", { class: "pw-body" + (wk.isOpen ? " open" : ""), children: wk.isOpen ? wk.days && wk.days.length ? /* @__PURE__ */ u3(S, { children: [
-      /* @__PURE__ */ u3(Html, { html: wk.rhythmHtml }),
-      wk.days.map((day) => /* @__PURE__ */ u3(DayCard, { day, drag, setDrag, over, setOver, reorder: a3.reorder }, day.dateIso))
-    ] }) : /* @__PURE__ */ u3("div", { class: "pw-ex-row", style: "color:var(--text3)", children: wk.emptyReason }) : null })
+    /* @__PURE__ */ u3("ul", { children: d3.exercises.map((x2, i4) => /* @__PURE__ */ u3("li", { children: [
+      /* @__PURE__ */ u3("span", { class: "aw-name", children: [
+        x2.name,
+        /* @__PURE__ */ u3("small", { children: x2.rx })
+      ] }),
+      i4 ? /* @__PURE__ */ u3("button", { type: "button", "aria-label": `Move ${x2.name} up`, onClick: () => reorder(d3.dateIso, x2.eid, d3.exercises[i4 - 1].eid), children: "\u2191" }) : null
+    ] }, x2.eid)) })
   ] });
 }
-function PlanView(props) {
-  const a3 = props.actions;
-  const c3 = props.context;
-  const hm = props.heatmap;
-  const ws = props.women;
-  const [drag, setDrag] = d2(null);
-  const [over, setOver] = d2(null);
-  return /* @__PURE__ */ u3("div", { class: "plan-root", children: [
-    /* @__PURE__ */ u3("div", { class: "section", children: [
-      /* @__PURE__ */ u3("div", { class: "plan-context-card card section plan-signature", children: /* @__PURE__ */ u3("div", { class: "plan-context-inner", children: [
-        /* @__PURE__ */ u3("div", { children: [
-          /* @__PURE__ */ u3("div", { class: "plan-context-kicker", children: "Every week of your plan" }),
-          /* @__PURE__ */ u3("div", { class: "plan-context-title", children: [
-            "Week ",
-            c3.week,
-            " of ",
-            props.weekCount,
-            " \xB7 ",
-            c3.phaseName
-          ] }),
-          /* @__PURE__ */ u3("div", { class: "plan-context-sub", children: [
-            c3.slots,
-            " session",
-            c3.slotsPlural ? "s" : "",
-            " per training week \xB7 loads follow your logs"
-          ] })
+function PlanView(p3) {
+  return /* @__PURE__ */ u3("div", { class: "set-group section aw", children: p3.weeks.map((w3) => /* @__PURE__ */ u3("div", { class: w3.isOpen ? "aw-open" : "", children: [
+    /* @__PURE__ */ u3("button", { type: "button", class: "set-row aw-week", "data-w": w3.week, "aria-expanded": w3.isOpen, onClick: () => p3.actions.toggleWeek(w3.week), children: [
+      /* @__PURE__ */ u3("span", { class: `aw-num ${w3.isCurrent ? "now" : ""}`, "aria-hidden": "true", children: w3.done && !w3.isCurrent ? "\u2713" : w3.week }),
+      /* @__PURE__ */ u3("span", { class: "aw-main", children: [
+        /* @__PURE__ */ u3("span", { class: "k-sr", children: [
+          "Week ",
+          w3.week,
+          ": "
         ] }),
-        /* @__PURE__ */ u3("div", { class: "row", style: "gap:8px;flex-wrap:wrap", children: [
-          /* @__PURE__ */ u3("button", { type: "button", class: "btn btn-secondary-solid btn-sm", id: "plan-jump-current", onClick: () => a3.jumpCurrent(), children: "Open this week" }),
-          /* @__PURE__ */ u3("button", { type: "button", class: "btn btn-sm btn-ghost", id: "plan-compact-toggle", onClick: () => a3.toggleCompact(), children: props.toggleLabel })
+        w3.phase,
+        /* @__PURE__ */ u3("small", { children: [
+          w3.dates,
+          w3.isCurrent ? " \xB7 This week" : "",
+          w3.light ? " \xB7 Lighter" : ""
         ] })
-      ] }) }),
-      /* @__PURE__ */ u3(Html, { html: props.anchorSummaryHtml }),
-      ws ? /* @__PURE__ */ u3("div", { class: "card plan-hide-simple", style: "margin-bottom:10px;border-left:3px solid var(--mint)", children: [
-        /* @__PURE__ */ u3("div", { class: "card-h", children: [
-          /* @__PURE__ */ u3("h2", { children: "Women's program summary" }),
-          /* @__PURE__ */ u3("span", { class: "badge badge-mint", children: ws.label })
-        ] }),
-        /* @__PURE__ */ u3("div", { style: "font-size:12px;color:var(--text2);margin-bottom:8px", children: [
-          "Baseline: ",
-          /* @__PURE__ */ u3("b", { style: "color:var(--text)", children: ws.tier }),
-          " \xB7 Life stage: ",
-          /* @__PURE__ */ u3("b", { style: "color:var(--text)", children: ws.life }),
-          " \xB7 Equipment: ",
-          /* @__PURE__ */ u3("b", { style: "color:var(--text)", children: ws.eq }),
-          " \xB7 Session style: ",
-          /* @__PURE__ */ u3("b", { style: "color:var(--text)", children: ws.style })
-        ] }),
-        /* @__PURE__ */ u3("div", { style: "display:grid;gap:4px", children: ws.tracks.map((t3, i4) => /* @__PURE__ */ u3("div", { style: "font-size:11px;color:var(--text2)", children: [
-          "\u2022 ",
-          t3
-        ] }, i4)) }),
-        ws.fa.length ? /* @__PURE__ */ u3("div", { style: "margin-top:8px;font-size:10px;color:var(--text3)", children: [
-          "Goals: ",
-          ws.fa.join(" \xB7 ")
-        ] }) : null
-      ] }) : null,
-      hm ? /* @__PURE__ */ u3("div", { class: "card plan-hide-simple", style: "margin-bottom:10px", children: [
-        /* @__PURE__ */ u3("div", { class: "card-h", children: /* @__PURE__ */ u3("h2", { children: "Where this block hits hardest" }) }),
-        /* @__PURE__ */ u3("p", { style: "font-size:11px;color:var(--text3);margin:0 0 8px;line-height:1.45", children: "Share of this block's sessions that train each area \u2014 higher % = more emphasis over the block." }),
-        /* @__PURE__ */ u3("div", { class: "row", style: "gap:14px", children: [
-          /* @__PURE__ */ u3("div", { style: "font-size:11px;color:var(--text2)", children: [
-            "Glutes ",
-            /* @__PURE__ */ u3("b", { style: "color:var(--mint)", children: [
-              hm.glutes,
-              "%"
-            ] })
-          ] }),
-          /* @__PURE__ */ u3("div", { style: "font-size:11px;color:var(--text2)", children: [
-            "Core ",
-            /* @__PURE__ */ u3("b", { style: "color:var(--mint)", children: [
-              hm.core,
-              "%"
-            ] })
-          ] }),
-          /* @__PURE__ */ u3("div", { style: "font-size:11px;color:var(--text2)", children: [
-            "Back ",
-            /* @__PURE__ */ u3("b", { style: "color:var(--mint)", children: [
-              hm.back,
-              "%"
-            ] })
-          ] }),
-          /* @__PURE__ */ u3("div", { style: "font-size:11px;color:var(--text2)", children: [
-            "Posture ",
-            /* @__PURE__ */ u3("b", { style: "color:var(--mint)", children: [
-              hm.posture,
-              "%"
-            ] })
-          ] })
-        ] })
-      ] }) : null,
-      /* @__PURE__ */ u3("div", { class: "plan-timeline-wrap plan-hide-simple", children: [
-        /* @__PURE__ */ u3("div", { class: "timeline", role: "list", "aria-label": "Training weeks", children: props.timeline.map((t3) => /* @__PURE__ */ u3(
-          "div",
-          {
-            class: `tl-wk ${t3.phaseClass} ${t3.current ? "current" : ""} ${t3.complete ? "complete" : ""}`,
-            "data-w": t3.week,
-            role: "listitem",
-            title: `Week ${t3.week} \xB7 ${t3.phaseName}${t3.deload ? " \xB7 Deload" : ""}`,
-            onClick: () => a3.selectWeek(t3.week),
-            children: t3.week
-          },
-          t3.week
-        )) }),
-        /* @__PURE__ */ u3("p", { class: "plan-timeline-hint", children: "Tap a number to expand that week." })
       ] }),
-      /* @__PURE__ */ u3("p", { class: "plan-hide-simple", style: "font-size:11px;color:var(--text3);margin:8px 0 0;line-height:1.45", children: [
-        "Weeks are ",
-        /* @__PURE__ */ u3("b", { style: "color:var(--text2)", children: "training weeks" }),
-        " (",
-        c3.slots,
-        " session",
-        c3.slotsPlural ? "s" : "",
-        " each, in order from your start date \u2014 not Mon\u2013Sun buckets)."
-      ] }),
-      props.lightWeeks.length ? /* @__PURE__ */ u3("p", { class: "plan-hide-simple", style: "font-size:12px;color:var(--text2);margin:8px 0 0", children: [
-        "Lighter ",
-        props.lightWeeks.length > 1 ? "weeks" : "week",
-        ": ",
-        props.lightWeeks.join(", "),
-        "."
-      ] }) : null,
-      /* @__PURE__ */ u3(Html, { html: props.nextDotsHtml })
+      /* @__PURE__ */ u3("span", { class: "pg-chev", "aria-hidden": "true", children: "\u203A" })
     ] }),
-    /* @__PURE__ */ u3("div", { class: "stack", id: "pw-list", children: props.weeks.map((wk) => /* @__PURE__ */ u3(WeekCard, { wk, drag, setDrag, over, setOver, a: a3 }, wk.week)) })
-  ] });
+    w3.isOpen ? /* @__PURE__ */ u3("div", { class: "aw-days", children: w3.days && w3.days.length ? w3.days.map((d3) => /* @__PURE__ */ u3(Day, { d: d3, reorder: p3.actions.reorder }, d3.dateIso)) : /* @__PURE__ */ u3("p", { class: "k-sub", children: "No sessions this week." }) }) : null
+  ] }, w3.week)) });
 }
 function mountPlan(container, props) {
   R(/* @__PURE__ */ u3(PlanView, { ...props }), container);
 }
 
 // src/ui/exercise-card.tsx
-function Html2({ html }) {
+function Html({ html }) {
   return /* @__PURE__ */ u3("div", { style: "display:contents", dangerouslySetInnerHTML: { __html: html } });
 }
 function Stepper2({ id, value, delta, min, step, label, repLab, onStep }) {
@@ -1164,11 +954,11 @@ function ExerciseCard(p3) {
       /* @__PURE__ */ u3("div", { class: "ex-info", children: [
         /* @__PURE__ */ u3("div", { class: "ex-name-lg", children: p3.exNm }),
         /* @__PURE__ */ u3("div", { class: "ex-rx-lg", dangerouslySetInnerHTML: { __html: p3.rxText } }),
-        /* @__PURE__ */ u3(Html2, { html: p3.plateMathHtml }),
+        /* @__PURE__ */ u3(Html, { html: p3.plateMathHtml }),
         p3.lastLine ? /* @__PURE__ */ u3("div", { class: "ex-last-inline", style: "font-size:11px;color:var(--ice);margin-top:2px", children: p3.lastLine }) : null,
-        /* @__PURE__ */ u3(Html2, { html: p3.ghostHtml }),
+        /* @__PURE__ */ u3(Html, { html: p3.ghostHtml }),
         /* @__PURE__ */ u3("div", { class: "ex-reason", children: p3.reason }),
-        /* @__PURE__ */ u3(Html2, { html: p3.cueRowHtml })
+        /* @__PURE__ */ u3(Html, { html: p3.cueRowHtml })
       ] }),
       /* @__PURE__ */ u3("div", { class: "ex-actions ex-actions-stack", children: [
         /* @__PURE__ */ u3("div", { class: "ex-actions-primary", children: [
@@ -1187,13 +977,13 @@ function ExerciseCard(p3) {
     ] }),
     /* @__PURE__ */ u3("div", { class: "ex-body", id: "exb-" + i4, children: [
       /* @__PURE__ */ u3("div", { class: "ex-video", children: [
-        /* @__PURE__ */ u3(Html2, { html: p3.mainVideoHtml }),
-        /* @__PURE__ */ u3(Html2, { html: p3.quickVideoHtml })
+        /* @__PURE__ */ u3(Html, { html: p3.mainVideoHtml }),
+        /* @__PURE__ */ u3(Html, { html: p3.quickVideoHtml })
       ] }),
-      /* @__PURE__ */ u3(Html2, { html: p3.howBlockHtml }),
+      /* @__PURE__ */ u3(Html, { html: p3.howBlockHtml }),
       /* @__PURE__ */ u3("div", { class: "fig-wrap", children: [
         /* @__PURE__ */ u3("div", { class: "fig-title", children: "Muscle emphasis" }),
-        /* @__PURE__ */ u3(Html2, { html: p3.anatomyHtml }),
+        /* @__PURE__ */ u3(Html, { html: p3.anatomyHtml }),
         /* @__PURE__ */ u3("div", { class: "fig-legend", children: [
           /* @__PURE__ */ u3("span", { children: [
             /* @__PURE__ */ u3("span", { class: "dot", style: "background:#00e676;opacity:1" }),
@@ -1223,7 +1013,7 @@ function ExerciseCard(p3) {
           /* @__PURE__ */ u3("button", { type: "button", class: "feel-chip on", "data-feel": "ok", "data-i": i4, onClick: (e3) => a3.feelClick(e3.currentTarget), children: "Just right (RPE 7-8)" }),
           /* @__PURE__ */ u3("button", { type: "button", class: "feel-chip", "data-feel": "hard", "data-i": i4, onClick: (e3) => a3.feelClick(e3.currentTarget), children: "Too hard (RPE 9+)" })
         ] }),
-        /* @__PURE__ */ u3(Html2, { html: p3.runRpeSelectHtml }),
+        /* @__PURE__ */ u3(Html, { html: p3.runRpeSelectHtml }),
         /* @__PURE__ */ u3("div", { class: "ex-note-wrap", children: [
           /* @__PURE__ */ u3("label", { class: "ex-note-label", children: [
             "My notes for ",
@@ -1243,7 +1033,7 @@ function ExerciseCard(p3) {
           p3.runEx ? /* @__PURE__ */ u3(PaceCol, { id: "tq-w" + i4, val: p3.quickWVal }) : /* @__PURE__ */ u3(LoadCol, { id: "tq-w" + i4, val: p3.quickWVal, wStep: p3.wStep, unit, i: i4, onStep: a3.step }),
           p3.runEx ? /* @__PURE__ */ u3(RunExtra, { distId: "tq-dist" + i4, hrId: "tq-hr" + i4 }) : null,
           /* @__PURE__ */ u3(OutcomeSelect, { id: "tq-o" + i4 }),
-          p3.runEx && p3.hasShoe ? /* @__PURE__ */ u3("div", { id: "shoe-pick-" + i4, children: /* @__PURE__ */ u3(Html2, { html: p3.shoeHtml }) }) : null,
+          p3.runEx && p3.hasShoe ? /* @__PURE__ */ u3("div", { id: "shoe-pick-" + i4, children: /* @__PURE__ */ u3(Html, { html: p3.shoeHtml }) }) : null,
           /* @__PURE__ */ u3("button", { type: "button", class: "btn btn-cta btn-block q-save", "data-i": i4, onClick: (e3) => a3.logSet(e3.currentTarget), children: "Complete set & start rest" })
         ] }),
         /* @__PURE__ */ u3("details", { class: "ex-logall-details", style: "margin-top:6px", children: [
@@ -1269,15 +1059,11 @@ function mountExerciseCard(container, props) {
 
 // src/ui/session-cards.tsx
 function ReadinessCard({ readiness, onSelect }) {
-  const Btn = ({ v: v3, label, on }) => /* @__PURE__ */ u3("button", { type: "button", class: "sp-feel readiness-btn" + (on ? " on" : ""), "data-ready": v3, onClick: () => onSelect(v3), children: label });
-  return /* @__PURE__ */ u3("div", { class: "card section readiness-card", children: [
-    /* @__PURE__ */ u3("div", { style: "font-size:13px;font-weight:600;margin-bottom:6px", children: "How are you feeling?" }),
-    /* @__PURE__ */ u3("div", { class: "readiness-row", children: [
-      /* @__PURE__ */ u3(Btn, { v: "strong", label: "Strong", on: readiness === "strong" }),
-      /* @__PURE__ */ u3(Btn, { v: "normal", label: "Normal", on: readiness === "normal" || !readiness }),
-      /* @__PURE__ */ u3(Btn, { v: "fatigued", label: "Fatigued", on: readiness === "fatigued" })
-    ] }),
-    readiness === "fatigued" ? /* @__PURE__ */ u3("p", { style: "font-size:11px;color:var(--gold);margin-top:8px;line-height:1.45", children: "Loads eased ~5% for this session only \u2014 your program stays intact." }) : readiness === "strong" ? /* @__PURE__ */ u3("p", { style: "font-size:11px;color:var(--mint);margin-top:8px;line-height:1.45", children: "Targets nudged up ~3% \u2014 push it today." }) : null
+  const now = readiness || "normal";
+  return /* @__PURE__ */ u3("div", { class: "readiness-card", children: [
+    /* @__PURE__ */ u3("p", { class: "readiness-q", id: "readiness-q", children: "How are you feeling?" }),
+    /* @__PURE__ */ u3("div", { class: "k-seg", role: "radiogroup", "aria-labelledby": "readiness-q", children: [["strong", "Strong"], ["normal", "Normal"], ["fatigued", "Tired"]].map(([v3, label]) => /* @__PURE__ */ u3("button", { type: "button", role: "radio", "aria-checked": now === v3, class: "readiness-btn" + (now === v3 ? " on" : ""), "data-ready": v3, onClick: () => onSelect(v3), children: label }, v3)) }),
+    now === "fatigued" ? /* @__PURE__ */ u3("p", { class: "k-hint", children: "About 5% lighter, just for today." }) : now === "strong" ? /* @__PURE__ */ u3("p", { class: "k-hint", children: "About 3% heavier, just for today." }) : null
   ] });
 }
 function mountReadinessCard(container, props) {
@@ -1589,6 +1375,26 @@ function RecordSheet(p3) {
 }
 function mountRecordSheet(c3, p3) {
   R(/* @__PURE__ */ u3(RecordSheet, { ...p3 }), c3);
+}
+
+// src/ui/plate-bar.tsx
+var HEIGHT = { kg25: 100, kg20: 100, kg15: 88, kg10: 74, kg5: 58, "kg2.5": 46, "kg1.25": 38, lb45: 100, lb35: 88, lb25: 76, lb10: 58, lb5: 46, "lb2.5": 38 };
+var plateText = (l3) => l3.plates.length ? `${l3.plates.map((p3) => p3.n > 1 ? `${p3.n} \xD7 ${p3.w}` : String(p3.w)).join(" + ")} ${l3.unit}` : "Empty bar";
+function PlateBar(p3) {
+  const { load } = p3, each = load.plates.flatMap((x2) => Array.from({ length: x2.n }, () => x2.w));
+  return /* @__PURE__ */ u3("div", { class: `plate-bar ${p3.small ? "plate-bar-sm" : ""}`, children: [
+    /* @__PURE__ */ u3("div", { class: "plate-draw", "aria-hidden": "true", children: [
+      /* @__PURE__ */ u3("span", { class: "plate-shaft" }),
+      /* @__PURE__ */ u3("span", { class: "plate-collar" }),
+      each.map((w3, i4) => /* @__PURE__ */ u3("i", { style: `height:${HEIGHT[load.unit + w3] || 60}%`, children: w3 }, i4)),
+      /* @__PURE__ */ u3("span", { class: "plate-sleeve" })
+    ] }),
+    /* @__PURE__ */ u3("p", { class: "plate-words", children: [
+      /* @__PURE__ */ u3("b", { children: load.plates.length ? `${plateText(load)} each side` : "Empty bar" }),
+      " ",
+      /* @__PURE__ */ u3("span", { children: load.exact ? `${p3.format(load.barLb)} bar` : `Closest you can load: ${p3.format(load.totalLb)}` })
+    ] })
+  ] });
 }
 
 // src/core/strength.ts
@@ -2367,6 +2173,13 @@ function runResult(p3, c3) {
   return { seconds, miles, pace: miles > 0 && forPace > 0 ? Math.round(forPace / miles) : 0, workDone, testSeconds };
 }
 
+// src/core/plates.ts
+var KG_TO_LB = 2.2046226;
+var GYM_BAR = {
+  lb: { barLb: 45, plateUnit: "lb", plates: [{ w: 45, pairs: 9 }, { w: 35, pairs: 1 }, { w: 25, pairs: 1 }, { w: 10, pairs: 2 }, { w: 5, pairs: 1 }, { w: 2.5, pairs: 1 }] },
+  kg: { barLb: 20 * KG_TO_LB, plateUnit: "kg", plates: [{ w: 25, pairs: 8 }, { w: 20, pairs: 1 }, { w: 15, pairs: 1 }, { w: 10, pairs: 1 }, { w: 5, pairs: 1 }, { w: 2.5, pairs: 1 }, { w: 1.25, pairs: 1 }] }
+};
+
 // src/ui/run-player.tsx
 var read = (k3) => {
   try {
@@ -2666,7 +2479,7 @@ function SessionPlayer(p3) {
         const t3 = Math.abs(cur - v3) < 0.05 ? ni + dir : dir === 1 ? cur > v3 ? ni : ni + 1 : cur < v3 ? ni : ni - 1;
         return lad[Math.max(0, Math.min(lad.length - 1, t3))];
       }
-      return Math.max(0, v3 === 0 && dir === 1 && (ex.barbell || ex.plateHtml) ? 45 : v3 + dir * ex.stepLb);
+      return Math.max(0, v3 === 0 && dir === 1 && ex.barbell ? 45 : v3 + dir * ex.stepLb);
     }));
     else setReps((arr) => arr.map((v3, i4) => i4 === idx ? Math.max(1, v3 + dir) : v3));
   };
@@ -2836,8 +2649,8 @@ function SessionPlayer(p3) {
   const R2 = 84, CIRC = 2 * Math.PI * R2;
   const setNo = ex ? Math.min(doneAt(idx) + 1, ex.sets) : 1;
   const left = list.filter((e3, i4) => !complete(i4));
-  const plates = ex && !ex.run ? p3.platesFor ? p3.platesFor(wLb[idx], ex) : ex.plateHtml : "";
-  const unloaded = ex && (ex.barbell || ex.plateHtml || ex.ladder && ex.ladder.length);
+  const plates = ex && !ex.run && p3.platesFor ? p3.platesFor(wLb[idx], ex) : null;
+  const unloaded = ex && (ex.barbell || ex.ladder && ex.ladder.length);
   const afterSet = lastSet ? /* @__PURE__ */ u3("div", { class: "after-set", children: [
     /* @__PURE__ */ u3(FeelRow, { value: lastSet.outcome, coached: p3.coached, onPick: rate, question: "How was that?" }),
     /* @__PURE__ */ u3("div", { class: "k-row", children: [
@@ -2893,7 +2706,7 @@ function SessionPlayer(p3) {
       ex.pair ? /* @__PURE__ */ u3("p", { class: "sp-cue", children: "Paired: swap between these two, with a short rest." }) : null,
       ex.note ? /* @__PURE__ */ u3("p", { class: "sp-cue", children: ex.note }) : null,
       /* @__PURE__ */ u3("div", { class: "k-steppers", children: [
-        ex.timeOnly ? null : /* @__PURE__ */ u3(Stepper, { name: "load", big: true, value: wLb[idx] === 0 && !ex.isRun ? ex.loadable || unloaded ? "Weight" : "BW" : p3.formatW(wLb[idx], ex.isRun), label: wLb[idx] === 0 && !ex.isRun ? unloaded ? ex.barbell ? "tap + to load the bar" : "tap + for a weight" : ex.loadable ? "tap + for a weight" : "bodyweight" : ex.isRun ? "pace" : "", onStep: (d3) => adj("w", d3), children: plates ? /* @__PURE__ */ u3("div", { class: "sp-plates", dangerouslySetInnerHTML: { __html: plates } }) : null }),
+        ex.timeOnly ? null : /* @__PURE__ */ u3(Stepper, { name: "load", big: true, value: wLb[idx] === 0 && !ex.isRun ? ex.loadable || unloaded ? "Weight" : "BW" : p3.formatW(wLb[idx], ex.isRun), label: wLb[idx] === 0 && !ex.isRun ? unloaded ? ex.barbell ? "tap + to load the bar" : "tap + for a weight" : ex.loadable ? "tap + for a weight" : "bodyweight" : ex.isRun ? "pace" : "", onStep: (d3) => adj("w", d3), children: plates ? /* @__PURE__ */ u3(PlateBar, { load: plates, format: (lb) => p3.formatW(lb, false) }) : null }),
         /* @__PURE__ */ u3(Stepper, { name: "reps", value: String(reps[idx]), label: repLab, onStep: (d3) => adj("r", d3) })
       ] }),
       /* @__PURE__ */ u3("div", { class: "k-row sp-tools", children: [
@@ -2918,6 +2731,7 @@ function SessionPlayer(p3) {
         ex.run ? "" : `, set ${setNo} of ${ex.sets}`,
         !ex.run ? /* @__PURE__ */ u3("b", { children: wLb[idx] > 0 && !ex.timeOnly ? `${p3.formatW(wLb[idx], ex.isRun)} \xD7 ${reps[idx]}` : `${reps[idx]} ${repLab}` }) : null
       ] }),
+      plates ? /* @__PURE__ */ u3(PlateBar, { small: true, load: plates, format: (lb) => p3.formatW(lb, false) }) : null,
       /* @__PURE__ */ u3("div", { class: "sp-rest-actions", children: [
         /* @__PURE__ */ u3("button", { type: "button", class: "k-btn k-btn-tall", onClick: () => {
           restUntil.current = Math.max(Date.now() + 3e3, restUntil.current - 3e4);
@@ -3088,7 +2902,7 @@ function Progress(p3) {
   return /* @__PURE__ */ u3("div", { class: "pg", children: [
     /* @__PURE__ */ u3("header", { class: `pg-answer ${p3.answer.tone}`, children: [
       /* @__PURE__ */ u3("p", { children: "Am I improving?" }),
-      /* @__PURE__ */ u3("h1", { children: p3.answer.text }),
+      /* @__PURE__ */ u3("h2", { children: p3.answer.text }),
       p3.answer.detail ? /* @__PURE__ */ u3("p", { class: "pg-detail", children: p3.answer.detail }) : null
     ] }),
     g2 ? /* @__PURE__ */ u3("section", { class: "pg-card", "aria-label": "Main goal", children: [
@@ -3117,7 +2931,7 @@ function Progress(p3) {
     ] }) : null,
     r3 ? /* @__PURE__ */ u3("section", { class: "pg-sec", children: [
       /* @__PURE__ */ u3("h2", { children: "Running" }),
-      /* @__PURE__ */ u3(BarChart, { title: "Distance each week", points: r3.miles, color: "ice" }),
+      r3.miles.some((m3) => m3.value) ? /* @__PURE__ */ u3(BarChart, { title: "Distance each week", points: r3.miles, color: "ice" }) : null,
       r3.pace.length > 1 ? /* @__PURE__ */ u3(S, { children: [
         /* @__PURE__ */ u3("h3", { children: [
           "Easy pace: ",
@@ -3515,30 +3329,19 @@ function mountBodyPhotos(c3, p3) {
 
 // src/ui/achievements.tsx
 function AchievementsWall(p3) {
-  return /* @__PURE__ */ u3("div", { class: "ach-board card dash-span-full", children: [
-    /* @__PURE__ */ u3("div", { class: "card-h", children: [
-      /* @__PURE__ */ u3("h2", { children: "Achievements" }),
-      /* @__PURE__ */ u3("span", { class: "badge badge-fire", children: [
-        p3.earnedCount,
-        "/",
-        p3.totalCount,
-        " unlocked"
-      ] })
-    ] }),
-    /* @__PURE__ */ u3("div", { class: "ach-grid", children: p3.badges.map((b2, i4) => /* @__PURE__ */ u3("div", { class: "ach-item " + (b2.earned ? "ach-earned" : "ach-locked"), children: [
-      /* @__PURE__ */ u3("div", { class: "ach-icon", "aria-hidden": "true", children: /* @__PURE__ */ u3("svg", { width: "24", height: "24", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", children: [
-        /* @__PURE__ */ u3("circle", { cx: "12", cy: "9", r: "6" }),
-        /* @__PURE__ */ u3("path", { d: "M8.5 14 7 22l5-3 5 3-1.5-8" }),
-        b2.earned ? /* @__PURE__ */ u3("path", { d: "m9.5 9 1.8 1.8L14.8 7.3" }) : null
-      ] }) }),
-      /* @__PURE__ */ u3("div", { class: "ach-title", children: b2.title }),
-      /* @__PURE__ */ u3("div", { class: "ach-desc", children: b2.desc }),
-      b2.earned ? /* @__PURE__ */ u3("div", { class: "ach-status", children: "\u2713 Unlocked" }) : /* @__PURE__ */ u3("div", { class: "ach-progress", children: [
-        /* @__PURE__ */ u3("div", { class: "ach-bar", children: /* @__PURE__ */ u3("div", { class: "ach-bar-fill", style: `width:${b2.progressPct}%` }) }),
-        /* @__PURE__ */ u3("div", { class: "ach-prog-lbl", children: b2.progressLabel })
-      ] })
-    ] }, i4)) })
-  ] });
+  return /* @__PURE__ */ u3("div", { class: "ach-board card dash-span-full", children: /* @__PURE__ */ u3("div", { class: "ach-grid", children: p3.badges.map((b2, i4) => /* @__PURE__ */ u3("div", { class: "ach-item " + (b2.earned ? "ach-earned" : "ach-locked"), children: [
+    /* @__PURE__ */ u3("div", { class: "ach-icon", "aria-hidden": "true", children: /* @__PURE__ */ u3("svg", { width: "24", height: "24", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", children: [
+      /* @__PURE__ */ u3("circle", { cx: "12", cy: "9", r: "6" }),
+      /* @__PURE__ */ u3("path", { d: "M8.5 14 7 22l5-3 5 3-1.5-8" }),
+      b2.earned ? /* @__PURE__ */ u3("path", { d: "m9.5 9 1.8 1.8L14.8 7.3" }) : null
+    ] }) }),
+    /* @__PURE__ */ u3("div", { class: "ach-title", children: b2.title }),
+    /* @__PURE__ */ u3("div", { class: "ach-desc", children: b2.desc }),
+    b2.earned ? /* @__PURE__ */ u3("div", { class: "ach-status", children: "\u2713 Unlocked" }) : /* @__PURE__ */ u3("div", { class: "ach-progress", children: [
+      /* @__PURE__ */ u3("div", { class: "ach-bar", children: /* @__PURE__ */ u3("div", { class: "ach-bar-fill", style: `width:${b2.progressPct}%` }) }),
+      /* @__PURE__ */ u3("div", { class: "ach-prog-lbl", children: b2.progressLabel })
+    ] })
+  ] }, i4)) }) });
 }
 function mountAchievements(container, props) {
   R(/* @__PURE__ */ u3(AchievementsWall, { ...props }), container);

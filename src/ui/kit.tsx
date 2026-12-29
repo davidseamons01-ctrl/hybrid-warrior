@@ -87,8 +87,9 @@ export function Stepper(p: { label: string; name: string; value: string; big?: b
   return (
     <div class={`k-stepper sp-adjust ${p.big ? "k-stepper-big" : ""}`} role="group" aria-label={p.name}>
       <button type="button" class="k-step" aria-label={`Decrease ${p.name}`} onClick={() => p.onStep(-1)}>−</button>
-      <div class="k-stepper-val" aria-live="polite"><b>{p.value}</b><span>{p.label}</span>{p.children}</div>
+      <div class="k-stepper-val" aria-live="polite"><b>{p.value}</b>{p.label ? <span>{p.label}</span> : null}</div>
       <button type="button" class="k-step" aria-label={`Increase ${p.name}`} onClick={() => p.onStep(1)}>+</button>
+      {p.children ? <div class="k-stepper-more">{p.children}</div> : null}
     </div>
   );
 }

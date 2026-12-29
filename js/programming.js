@@ -776,9 +776,9 @@ function suggestSharedLifts(users, catalog = PARTNER_COMPOUNDS, opts = {}) {
   const out = [];
   for (const c of catalog) {
     if (!users.length || !users.every((u) => canPerform(u, c))) continue;
-    const fits = users.map((u) => fitScore(u, c));
-    const minFit = Math.min(...fits);
-    const sumFit = fits.reduce((a, b) => a + b, 0);
+    const fits2 = users.map((u) => fitScore(u, c));
+    const minFit = Math.min(...fits2);
+    const sumFit = fits2.reduce((a, b) => a + b, 0);
     const continuity = users.filter((u) => (u.todayEids || []).includes(c.eid)).length;
     const jointScore = minFit * 100 + sumFit * 10 + continuity;
     if (jointScore <= 0) continue;
@@ -3232,6 +3232,53 @@ function watchView(plan, logs, today) {
 function watchLog(x, week, date, id, reps, lb, feel) {
   return { id, date, week, exercise: x.name, tS: x.sets, tR: x.reps, tW: x.lb, aS: 1, aR: reps, aW: lb, liftFeel: feel, outcome: feel, score: 1 };
 }
+
+// src/core/plates.ts
+var KG_TO_LB = 2.2046226;
+var simpler = (a, b) => {
+  if (a.count !== b.count) return a.count < b.count;
+  for (let i = 0; i < a.n.length; i++) if (a.n[i] !== b.n[i]) return a.n[i] > b.n[i];
+  return false;
+};
+function stacks(s) {
+  const own = s.plates.map((p) => ({ u: Math.round(Number(p.w) * 100) || 0, pairs: Math.max(0, Math.floor(Number(p.pairs) || 0)) })).filter((p) => p.u > 0 && p.pairs > 0).sort((a, b) => b.u - a.u);
+  const best = /* @__PURE__ */ new Map([[0, { count: 0, n: own.map(() => 0) }]]);
+  own.forEach((p, i) => {
+    for (const [sum, st] of [...best]) {
+      for (let k = 1; k <= p.pairs; k++) {
+        const n = st.n.slice();
+        n[i] = k;
+        const next = { count: st.count + k, n }, cur = best.get(sum + k * p.u);
+        if (!cur || simpler(next, cur)) best.set(sum + k * p.u, next);
+      }
+    }
+  });
+  return { sizes: own.map((p) => p.u / 100), best };
+}
+var barOf = (s) => Number(s.barLb) || 45;
+var totalOf = (s, side) => barOf(s) + 2 * (side / 100) * (s.plateUnit === "kg" ? KG_TO_LB : 1);
+var fits = (s, total) => !(Number(s.capLb) > 0) || total <= Number(s.capLb) + 1e-6;
+var tenth = (x) => Math.round(x * 10) / 10;
+function loadBar(targetLb, s) {
+  const { sizes, best } = stacks(s);
+  let pick = 0, off = Infinity;
+  for (const side of [...best.keys()].sort((a, b) => a - b)) {
+    const t = totalOf(s, side), d = Math.abs(t - targetLb);
+    if (fits(s, t) && d < off - 1e-6) {
+      off = d;
+      pick = side;
+    }
+  }
+  const n = best.get(pick).n, totalLb = tenth(totalOf(s, pick));
+  return { plates: sizes.map((w, i) => ({ w, n: n[i] })).filter((p) => p.n > 0), unit: s.plateUnit, barLb: barOf(s), totalLb, exact: Math.abs(totalLb - targetLb) <= 0.35 };
+}
+function barLadder(s) {
+  return [...stacks(s).best.keys()].sort((a, b) => a - b).map((side) => totalOf(s, side)).filter((t) => fits(s, t)).map(tenth);
+}
+var GYM_BAR = {
+  lb: { barLb: 45, plateUnit: "lb", plates: [{ w: 45, pairs: 9 }, { w: 35, pairs: 1 }, { w: 25, pairs: 1 }, { w: 10, pairs: 2 }, { w: 5, pairs: 1 }, { w: 2.5, pairs: 1 }] },
+  kg: { barLb: 20 * KG_TO_LB, plateUnit: "kg", plates: [{ w: 25, pairs: 8 }, { w: 20, pairs: 1 }, { w: 15, pairs: 1 }, { w: 10, pairs: 1 }, { w: 5, pairs: 1 }, { w: 2.5, pairs: 1 }, { w: 1.25, pairs: 1 }] }
+};
 export {
   AB_TEMPLATES,
   ALL_EQUIPMENT,
@@ -3241,7 +3288,9 @@ export {
   DEFAULT_DAYS,
   DOW_LABELS,
   FOCUS_OPTIONS,
+  GYM_BAR,
   JOIN_CODE_ALPHABET,
+  KG_TO_LB,
   PARTNER_COMPOUNDS,
   PATTERN,
   PRIMARY,
@@ -3258,6 +3307,7 @@ export {
   advanceClock,
   advanceTurn,
   allReady,
+  barLadder,
   benchmarkWorkout,
   bestPlanId,
   boardStatus,
@@ -3325,6 +3375,7 @@ export {
   latestBenchmark,
   liftKeyForName,
   liftTrend,
+  loadBar,
   logSharedSet,
   longRun,
   longRunMiles,

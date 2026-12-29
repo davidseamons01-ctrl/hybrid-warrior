@@ -9,6 +9,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { RunPlan } from "../core";
 import { FeelRow, Sheet, Stepper, useDialog, clockText as fmtClock } from "./kit";
 import { SessionRecord, type LoggedSet, type RecordExercise, type RecordUnits, type SetEdit } from "./session-record";
+import type { PlateLoad } from "../core/plates";
+import { PlateBar } from "./plate-bar";
 import { RunPlayer, type RunData } from "./run-player";
 
 export interface PlayerExercise {
@@ -32,7 +34,6 @@ export interface PlayerExercise {
   rx: string;
   howTo: string[];
   videoUrl: string;   // watch URL, "" if none
-  plateHtml: string;  // trusted plate-math HTML, "" if none
   ladder?: number[];  // home-gym: sorted buildable total loads (lb); load steps snap to these
   repUnit?: "reps" | "sec" | "min" | "sec/side";  // what `reps` counts — a hold is seconds, not reps
   group: "main" | "finisher";
@@ -77,7 +78,7 @@ export interface SessionPlayerProps {
   finisherOffer: string;  // "" when none available / already added
   finisherText: string;   // plan.finisher free text, "" if none
   formatW: (lb: number, isRun: boolean) => string;
-  platesFor?: (lb: number, ex: PlayerExercise) => string;  // live per-side plate breakdown for the load on screen
+  platesFor?: (lb: number, ex: PlayerExercise) => PlateLoad | null;  // what goes on each side for this load
   units?: RecordUnits;
   runKey?: string;        // where a running timer is kept on the device
   shoes?: Array<{ id: string; name: string }>;
@@ -185,7 +186,7 @@ function SessionPlayer(p: SessionPlayerProps) {
         const t = Math.abs(cur - v) < 0.05 ? ni + dir : (dir === 1 ? (cur > v ? ni : ni + 1) : (cur < v ? ni : ni - 1));
         return lad[Math.max(0, Math.min(lad.length - 1, t))];
       }
-      return Math.max(0, v === 0 && dir === 1 && (ex.barbell || ex.plateHtml) ? 45 : v + dir * ex.stepLb);
+      return Math.max(0, v === 0 && dir === 1 && ex.barbell ? 45 : v + dir * ex.stepLb);
     }));
     else setReps((arr) => arr.map((v, i) => (i === idx ? Math.max(1, v + dir) : v)));
   };
@@ -318,8 +319,8 @@ function SessionPlayer(p: SessionPlayerProps) {
   const R = 84, CIRC = 2 * Math.PI * R;
   const setNo = ex ? Math.min(doneAt(idx) + 1, ex.sets) : 1;
   const left = list.filter((e, i) => !complete(i));
-  const plates = ex && !ex.run ? (p.platesFor ? p.platesFor(wLb[idx], ex) : ex.plateHtml) : "";
-  const unloaded = ex && (ex.barbell || ex.plateHtml || (ex.ladder && ex.ladder.length));
+  const plates = ex && !ex.run && p.platesFor ? p.platesFor(wLb[idx], ex) : null;
+  const unloaded = ex && (ex.barbell || (ex.ladder && ex.ladder.length));
   const afterSet = lastSet ? (
     <div class="after-set">
       <FeelRow value={lastSet.outcome} coached={p.coached} onPick={rate} question="How was that?" />
@@ -371,7 +372,7 @@ function SessionPlayer(p: SessionPlayerProps) {
           <div class="k-steppers">
             {ex.timeOnly ? null : (
               <Stepper name="load" big value={wLb[idx] === 0 && !ex.isRun ? (ex.loadable || unloaded ? "Weight" : "BW") : p.formatW(wLb[idx], ex.isRun)} label={wLb[idx] === 0 && !ex.isRun ? (unloaded ? (ex.barbell ? "tap + to load the bar" : "tap + for a weight") : ex.loadable ? "tap + for a weight" : "bodyweight") : ex.isRun ? "pace" : ""} onStep={(d) => adj("w", d)}>
-                {plates ? <div class="sp-plates" dangerouslySetInnerHTML={{ __html: plates }} /> : null}
+                {plates ? <PlateBar load={plates} format={(lb) => p.formatW(lb, false)} /> : null}
               </Stepper>
             )}
             <Stepper name="reps" value={String(reps[idx])} label={repLab} onStep={(d) => adj("r", d)} />
@@ -396,6 +397,7 @@ function SessionPlayer(p: SessionPlayerProps) {
             <div class="sp-ring-time" role="timer">{fmtClock(restLeft)}</div>
           </div>
           <p class="sp-rest-next">Next: {ex.name}{ex.run ? "" : `, set ${setNo} of ${ex.sets}`}{!ex.run ? <b>{wLb[idx] > 0 && !ex.timeOnly ? `${p.formatW(wLb[idx], ex.isRun)} × ${reps[idx]}` : `${reps[idx]} ${repLab}`}</b> : null}</p>
+          {plates ? <PlateBar small load={plates} format={(lb) => p.formatW(lb, false)} /> : null}
           <div class="sp-rest-actions">
             <button type="button" class="k-btn k-btn-tall" onClick={() => { restUntil.current = Math.max(Date.now() + 3000, restUntil.current - 30000); }}>−30s</button>
             <button type="button" class="k-btn k-btn-tall k-btn-main" onClick={() => setPhase("lift")}>Skip rest</button>

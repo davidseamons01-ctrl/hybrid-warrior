@@ -10,25 +10,16 @@ import { render } from "preact";
 export interface ReadinessProps { readiness: string; onSelect: (v: string) => void }
 
 function ReadinessCard({ readiness, onSelect }: ReadinessProps) {
-  // Same pill language as the player's Easy/Solid/Grind chips — one design.
-  const Btn = ({ v, label, on }: { v: string; label: string; on: boolean }) => (
-    <button type="button" class={"sp-feel readiness-btn" + (on ? " on" : "")} data-ready={v} onClick={() => onSelect(v)}>
-      {label}
-    </button>
-  );
+  const now = readiness || "normal";
   return (
-    <div class="card section readiness-card">
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px">How are you feeling?</div>
-      <div class="readiness-row">
-        <Btn v="strong" label="Strong" on={readiness === "strong"} />
-        <Btn v="normal" label="Normal" on={readiness === "normal" || !readiness} />
-        <Btn v="fatigued" label="Fatigued" on={readiness === "fatigued"} />
+    <div class="readiness-card">
+      <p class="readiness-q" id="readiness-q">How are you feeling?</p>
+      <div class="k-seg" role="radiogroup" aria-labelledby="readiness-q">
+        {[["strong", "Strong"], ["normal", "Normal"], ["fatigued", "Tired"]].map(([v, label]) => (
+          <button key={v} type="button" role="radio" aria-checked={now === v} class={"readiness-btn" + (now === v ? " on" : "")} data-ready={v} onClick={() => onSelect(v)}>{label}</button>
+        ))}
       </div>
-      {readiness === "fatigued"
-        ? <p style="font-size:11px;color:var(--gold);margin-top:8px;line-height:1.45">Loads eased ~5% for this session only — your program stays intact.</p>
-        : readiness === "strong"
-          ? <p style="font-size:11px;color:var(--mint);margin-top:8px;line-height:1.45">Targets nudged up ~3% — push it today.</p>
-          : null}
+      {now === "fatigued" ? <p class="k-hint">About 5% lighter, just for today.</p> : now === "strong" ? <p class="k-hint">About 3% heavier, just for today.</p> : null}
     </div>
   );
 }

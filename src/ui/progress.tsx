@@ -90,7 +90,7 @@ function Progress(p: ProgressProps) {
   const g = p.goal, r = p.run;
   return (
     <div class="pg">
-      <header class={`pg-answer ${p.answer.tone}`}><p>Am I improving?</p><h1>{p.answer.text}</h1>{p.answer.detail ? <p class="pg-detail">{p.answer.detail}</p> : null}</header>
+      <header class={`pg-answer ${p.answer.tone}`}><p>Am I improving?</p><h2>{p.answer.text}</h2>{p.answer.detail ? <p class="pg-detail">{p.answer.detail}</p> : null}</header>
       {g ? (
         <section class="pg-card" aria-label="Main goal">
           <h2>{g.name}</h2>
@@ -105,7 +105,7 @@ function Progress(p: ProgressProps) {
       {r ? (
         <section class="pg-sec">
           <h2>Running</h2>
-          <BarChart title="Distance each week" points={r.miles} color="ice" />
+          {r.miles.some((m) => m.value) ? <BarChart title="Distance each week" points={r.miles} color="ice" /> : null}
           {r.pace.length > 1 ? <><h3>Easy pace: {r.paceNow}</h3>{r.paceChange ? <p class="k-sub">{r.paceChange}</p> : null}<LineChart title="Easy pace" points={r.pace} color="ice" height={120} flip /></> : <p class="k-sub">Log an easy run in two different weeks to see your pace.</p>}
           <details class="pg-more"><summary>Your training paces</summary><ul class="pg-recent">{r.zones.map((z) => <li key={z.name}><span>{z.name}</span><span>{z.pace}</span></li>)}</ul><p class="k-sub">{r.zoneFrom}</p></details>
           <button type="button" class="k-btn" onClick={p.actions.logTest}>Log a fitness test</button>

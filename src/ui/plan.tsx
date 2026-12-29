@@ -1,263 +1,49 @@
-// "Plan" tab — the 13-week training block: timeline, week accordion, and
-// drag-to-reorder of exercises within a session. Third screen of the UI rebuild.
-//
-// The component owns view + interaction (expand/collapse, compact toggle, jump,
-// drag-drop). The data layer (autoWeek, projections, persist, render) stays in
-// ui.js behind typed action props and a pre-built view-model. Decorative panels
-// that are produced by existing string-template helpers (anchor summary, "next
-// training" dots, per-week rhythm strip) are passed through as TRUSTED html.
+// "All weeks": every week of the plan as one list. Open a week to see its
+// sessions and put a session's exercises in a different order.
 import { render } from "preact";
-import { useState } from "preact/hooks";
 
 export interface PlanExercise { eid: string; name: string; rx: string }
-
-export interface PlanDay {
-  dateIso: string; dateLong: string; dow: string;
-  sessIdx: number; total: number; isToday: boolean; estMin: number;
-  focusHead: string; phaseColor: string; phaseClass: string; phaseAbbrev: string; phaseName: string;
-  exercises: PlanExercise[]; recovery: boolean; finisher: string | null;
-}
-
-export interface PlanWeek {
-  week: number; phaseName: string; phaseBadgeClass: string; deload: boolean;
-  isCurrent: boolean; isOpen: boolean; logLabel: string;
-  rhythmHtml: string; days: PlanDay[] | null; emptyReason: string;
-}
-
-export interface PlanTimelineCell {
-  week: number; phaseClass: string; current: boolean; complete: boolean; deload: boolean; phaseName: string;
-}
-
-export interface PlanHeatmap { glutes: number; core: number; back: number; posture: number }
-
-export interface PlanWomenSummary {
-  label: string; tier: string; life: string; eq: string; style: string;
-  tracks: string[]; fa: string[];
-}
-
-export interface PlanActions {
-  toggleCompact: () => void;
-  jumpCurrent: () => void;
-  selectWeek: (w: number) => void;   // timeline dot: set expanded week
-  toggleWeek: (w: number) => void;   // accordion head: toggle expanded week
-  reorder: (dateIso: string, fromEid: string, toEid: string) => void;
-}
-
+export interface PlanDay { dateIso: string; label: string; focus: string; estMin: number; isToday: boolean; exercises: PlanExercise[] }
+export interface PlanWeek { week: number; phase: string; dates: string; light: boolean; done: boolean; isCurrent: boolean; isOpen: boolean; days: PlanDay[] | null }
 export interface PlanProps {
-  compact: boolean;
-  womenSimple: boolean;
-  toggleLabel: string;
-  context: { week: number; phaseName: string; slots: number; slotsPlural: boolean };
-  weekCount: number;
-  lightWeeks: number[];
-  heatmap: PlanHeatmap | null;
-  women: PlanWomenSummary | null;
-  anchorSummaryHtml: string;
-  nextDotsHtml: string;
-  timeline: PlanTimelineCell[];
   weeks: PlanWeek[];
-  actions: PlanActions;
+  actions: { toggleWeek: (w: number) => void; reorder: (dateIso: string, eid: string, beforeEid: string) => void };
 }
 
-/** Render trusted, app-generated HTML without adding a layout box. */
-function Html({ html }: { html: string }) {
-  return <div style="display:contents" dangerouslySetInnerHTML={{ __html: html }} />;
-}
-
-type DragState = { eid: string; date: string } | null;
-
-function ExRow({ ex, day, drag, setDrag, over, setOver, reorder }: {
-  ex: PlanExercise; day: PlanDay; drag: DragState; setDrag: (d: DragState) => void;
-  over: string | null; setOver: (e: string | null) => void;
-  reorder: (dateIso: string, fromEid: string, toEid: string) => void;
-}) {
-  const isDragging = !!drag && drag.eid === ex.eid && drag.date === day.dateIso;
-  const isOver = over === ex.eid && !!drag && drag.date === day.dateIso && drag.eid !== ex.eid;
-  const cls = "pw-ex-row pw-ex-drag" + (isDragging ? " pw-ex-dragging" : "") + (isOver ? " pw-ex-drop-over" : "");
+function Day({ d, reorder }: { d: PlanDay; reorder: PlanProps["actions"]["reorder"] }) {
   return (
-    <div
-      class={cls}
-      draggable
-      data-date={day.dateIso}
-      data-eid={ex.eid}
-      onDragStart={(e) => {
-        setDrag({ eid: ex.eid, date: day.dateIso });
-        try { e.dataTransfer!.setData("text/plain", ex.eid); e.dataTransfer!.effectAllowed = "move"; } catch { /* noop */ }
-      }}
-      onDragOver={(e) => {
-        if (!drag || drag.date !== day.dateIso) return;
-        e.preventDefault();
-        try { e.dataTransfer!.dropEffect = "move"; } catch { /* noop */ }
-        if (over !== ex.eid) setOver(ex.eid);
-      }}
-      onDragLeave={() => { if (over === ex.eid) setOver(null); }}
-      onDrop={(e) => {
-        if (!drag || drag.date !== day.dateIso) return;
-        e.preventDefault();
-        const fromEid = drag.eid;
-        setOver(null);
-        if (fromEid && fromEid !== ex.eid) reorder(day.dateIso, fromEid, ex.eid);
-      }}
-      onDragEnd={() => { setDrag(null); setOver(null); }}
-    >
-      <span class="pw-ex-drag-hint" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
-      <span class={`pw-phase-tag ${day.phaseClass}`} title={day.phaseName}>{day.phaseAbbrev}</span>
-      <div class="pw-ex-main"><b>{ex.name}</b><span dangerouslySetInnerHTML={{ __html: ex.rx }} /></div>
-    </div>
-  );
-}
-
-function DayCard({ day, drag, setDrag, over, setOver, reorder }: {
-  day: PlanDay; drag: DragState; setDrag: (d: DragState) => void;
-  over: string | null; setOver: (e: string | null) => void;
-  reorder: (dateIso: string, fromEid: string, toEid: string) => void;
-}) {
-  return (
-    <div
-      class={"pw-day" + (day.isToday ? " pw-day-today" : "")}
-      style={`border-left:3px solid ${day.phaseColor};padding-left:10px;border-radius:8px;box-sizing:border-box`}
-    >
-      <div class="pw-day-label">
-        <span class="pw-date-line" style={`color:${day.phaseColor}`}>{day.dateLong}</span>{" "}
-        <span class="pw-day-dow">{day.dow}</span>{" "}
-        <span class="pw-meta-muted">· Sess {day.sessIdx}/{day.total}</span>
-        {day.isToday ? <>{" "}<span class="badge badge-ice pw-today-badge">Today</span></> : null}
-        {day.estMin > 0 ? <>{" "}<span class="pw-est-min" title="Rough session length">~{day.estMin} min</span></> : null}{" "}
-        <span class="badge pw-focus-badge" title="Session theme">{day.focusHead}</span>
-      </div>
-      {day.recovery ? (
-        <div class="pw-ex-row pw-ex-recovery">
-          <span class={`pw-phase-tag ${day.phaseClass}`} title={day.phaseName}>{day.phaseAbbrev}</span>
-          <span>Recovery — walk or easy mobility</span>
-        </div>
-      ) : (
-        day.exercises.map((ex) => (
-          <ExRow key={ex.eid} ex={ex} day={day} drag={drag} setDrag={setDrag} over={over} setOver={setOver} reorder={reorder} />
-        ))
-      )}
-      {day.finisher ? (
-        <div class="pw-finisher-block" role="group" aria-label="Finisher">
-          <span class="pw-finisher-label">Finisher</span>
-          <div class="pw-finisher-txt">{day.finisher}</div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function WeekCard({ wk, drag, setDrag, over, setOver, a }: {
-  wk: PlanWeek; drag: DragState; setDrag: (d: DragState) => void;
-  over: string | null; setOver: (e: string | null) => void; a: PlanActions;
-}) {
-  return (
-    <div class={"pw-card" + (wk.isCurrent ? " pw-current" : "")}>
-      <div class="pw-head" data-w={wk.week} onClick={() => a.toggleWeek(wk.week)}>
-        <span class={"arrow" + (wk.isOpen ? " open" : "")}>▸</span>
-        <span style="font-weight:700;font-size:13px">Week {wk.week}</span>
-        <span class={`badge ${wk.phaseBadgeClass}`} style="font-size:9px">{wk.phaseName}{wk.deload ? " · Deload" : ""}</span>
-        {wk.isCurrent ? <span class="badge badge-ice" style="font-size:9px">This training week</span> : null}
-        <span style="font-size:10px;color:var(--text3);margin-left:auto">{wk.logLabel}</span>
-      </div>
-      <div class={"pw-body" + (wk.isOpen ? " open" : "")}>
-        {wk.isOpen ? (
-          wk.days && wk.days.length ? (
-            <>
-              <Html html={wk.rhythmHtml} />
-              {wk.days.map((day) => (
-                <DayCard key={day.dateIso} day={day} drag={drag} setDrag={setDrag} over={over} setOver={setOver} reorder={a.reorder} />
-              ))}
-            </>
-          ) : (
-            <div class="pw-ex-row" style="color:var(--text3)">{wk.emptyReason}</div>
-          )
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function PlanView(props: PlanProps) {
-  const a = props.actions;
-  const c = props.context;
-  const hm = props.heatmap;
-  const ws = props.women;
-  const [drag, setDrag] = useState<DragState>(null);
-  const [over, setOver] = useState<string | null>(null);
-
-  return (
-    <div class="plan-root">
-      <div class="section">
-        <div class="plan-context-card card section plan-signature">
-          <div class="plan-context-inner">
-            <div>
-              <div class="plan-context-kicker">Every week of your plan</div>
-              <div class="plan-context-title">Week {c.week} of {props.weekCount} · {c.phaseName}</div>
-              <div class="plan-context-sub">{c.slots} session{c.slotsPlural ? "s" : ""} per training week · loads follow your logs</div>
-            </div>
-            <div class="row" style="gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-secondary-solid btn-sm" id="plan-jump-current" onClick={() => a.jumpCurrent()}>Open this week</button>
-              <button type="button" class="btn btn-sm btn-ghost" id="plan-compact-toggle" onClick={() => a.toggleCompact()}>{props.toggleLabel}</button>
-            </div>
-          </div>
-        </div>
-
-        <Html html={props.anchorSummaryHtml} />
-
-        {ws ? (
-          <div class="card plan-hide-simple" style="margin-bottom:10px;border-left:3px solid var(--mint)">
-            <div class="card-h"><h2>Women's program summary</h2><span class="badge badge-mint">{ws.label}</span></div>
-            <div style="font-size:12px;color:var(--text2);margin-bottom:8px">Baseline: <b style="color:var(--text)">{ws.tier}</b> · Life stage: <b style="color:var(--text)">{ws.life}</b> · Equipment: <b style="color:var(--text)">{ws.eq}</b> · Session style: <b style="color:var(--text)">{ws.style}</b></div>
-            <div style="display:grid;gap:4px">{ws.tracks.map((t, i) => <div key={i} style="font-size:11px;color:var(--text2)">• {t}</div>)}</div>
-            {ws.fa.length ? <div style="margin-top:8px;font-size:10px;color:var(--text3)">Goals: {ws.fa.join(" · ")}</div> : null}
-          </div>
-        ) : null}
-
-        {hm ? <div class="card plan-hide-simple" style="margin-bottom:10px">
-          <div class="card-h"><h2>Where this block hits hardest</h2></div>
-          <p style="font-size:11px;color:var(--text3);margin:0 0 8px;line-height:1.45">Share of this block's sessions that train each area — higher % = more emphasis over the block.</p>
-          <div class="row" style="gap:14px">
-            <div style="font-size:11px;color:var(--text2)">Glutes <b style="color:var(--mint)">{hm.glutes}%</b></div>
-            <div style="font-size:11px;color:var(--text2)">Core <b style="color:var(--mint)">{hm.core}%</b></div>
-            <div style="font-size:11px;color:var(--text2)">Back <b style="color:var(--mint)">{hm.back}%</b></div>
-            <div style="font-size:11px;color:var(--text2)">Posture <b style="color:var(--mint)">{hm.posture}%</b></div>
-          </div>
-        </div> : null}
-
-        <div class="plan-timeline-wrap plan-hide-simple">
-          <div class="timeline" role="list" aria-label="Training weeks">
-            {props.timeline.map((t) => (
-              <div
-                key={t.week}
-                class={`tl-wk ${t.phaseClass} ${t.current ? "current" : ""} ${t.complete ? "complete" : ""}`}
-                data-w={t.week}
-                role="listitem"
-                title={`Week ${t.week} · ${t.phaseName}${t.deload ? " · Deload" : ""}`}
-                onClick={() => a.selectWeek(t.week)}
-              >{t.week}</div>
-            ))}
-          </div>
-          <p class="plan-timeline-hint">Tap a number to expand that week.</p>
-        </div>
-
-        <p class="plan-hide-simple" style="font-size:11px;color:var(--text3);margin:8px 0 0;line-height:1.45">Weeks are <b style="color:var(--text2)">training weeks</b> ({c.slots} session{c.slotsPlural ? "s" : ""} each, in order from your start date — not Mon–Sun buckets).</p>
-
-        {props.lightWeeks.length ? <p class="plan-hide-simple" style="font-size:12px;color:var(--text2);margin:8px 0 0">Lighter {props.lightWeeks.length > 1 ? "weeks" : "week"}: {props.lightWeeks.join(", ")}.</p> : null}
-
-        <Html html={props.nextDotsHtml} />
-      </div>
-
-      <div class="stack" id="pw-list">
-        {props.weeks.map((wk) => (
-          <WeekCard key={wk.week} wk={wk} drag={drag} setDrag={setDrag} over={over} setOver={setOver} a={a} />
+    <section class="aw-day">
+      <h3>{d.focus}</h3>
+      <p>{d.label}{d.isToday ? " · Today" : ""}{d.estMin > 0 ? ` · ${d.estMin} min` : ""}</p>
+      <ul>
+        {d.exercises.map((x, i) => (
+          <li key={x.eid}>
+            <span class="aw-name">{x.name}<small>{x.rx}</small></span>
+            {i ? <button type="button" aria-label={`Move ${x.name} up`} onClick={() => reorder(d.dateIso, x.eid, d.exercises[i - 1].eid)}>↑</button> : null}
+          </li>
         ))}
-      </div>
+      </ul>
+    </section>
+  );
+}
+
+export function PlanView(p: PlanProps) {
+  return (
+    <div class="set-group section aw">
+      {p.weeks.map((w) => (
+        <div key={w.week} class={w.isOpen ? "aw-open" : ""}>
+          <button type="button" class="set-row aw-week" data-w={w.week} aria-expanded={w.isOpen} onClick={() => p.actions.toggleWeek(w.week)}>
+            <span class={`aw-num ${w.isCurrent ? "now" : ""}`} aria-hidden="true">{w.done && !w.isCurrent ? "✓" : w.week}</span>
+            <span class="aw-main"><span class="k-sr">Week {w.week}: </span>{w.phase}<small>{w.dates}{w.isCurrent ? " · This week" : ""}{w.light ? " · Lighter" : ""}</small></span>
+            <span class="pg-chev" aria-hidden="true">›</span>
+          </button>
+          {w.isOpen ? <div class="aw-days">{w.days && w.days.length ? w.days.map((d) => <Day key={d.dateIso} d={d} reorder={p.actions.reorder} />) : <p class="k-sub">No sessions this week.</p>}</div> : null}
+        </div>
+      ))}
     </div>
   );
 }
 
-export { PlanView };
-
-/** Mount the Plan tab into a container (called from ui.js). */
 export function mountPlan(container: Element, props: PlanProps): void {
   render(<PlanView {...props} />, container as unknown as import("preact").ContainerNode);
 }

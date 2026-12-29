@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════
-import { EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS } from "./exercises.js?v=h7a0cc5c676be";
+import { EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS } from "./exercises.js?v=hcc0b81d45d94";
 import {
   goalFromFocus, equipmentSet as equipSetOf, fitEid, canDo, capLoad, exerciseGear, swapLoad, exerciseNeeds,
   wkFactorFor, phaseRepsFor, phaseSetsFor, peakIsMaxTest, phaseLabel as goalPhaseLabel,
@@ -15,11 +15,11 @@ import {
   liftTrend, trendOf, forecast, findRepairs, repairedRep, runWeeks, trainingWeeks, longestWeekRun, progressAnswer,
   calendarBlockWeek, weekFromAnchor, weekDates, defaultPlacement, overridesFromBoard, dowOf, DOW_LABELS,
   PROFILES, WANTS, TEST_TYPES, FOCUS_OPTIONS, DEFAULT_DAYS, PRIMARY, profileById, weekSlots, weekInfo, buildSession, parseSlot,
-  readHealth, findWorkouts, mergeWorkouts, sumBetween,
+  readHealth, findWorkouts, mergeWorkouts, sumBetween, loadBar, barLadder, GYM_BAR,
   normalizeConfig, planWeeks, matchProfile, profileForLegacyPlan, spacedDays, sessionMinutes, deloadWeeks, longRunMiles,
   PATTERN,
-} from "./programming.js?v=h7a0cc5c676be";
-import { mountSocial, mountProfileSettings, mountPlan, mountExerciseCard, mountReadinessCard, mountSessionFeelCard, mountWarmupChecklist, mountWorkoutToolsCard, mountFocusShell, mountSessionSummary, mountAchievements, mountBodyMetrics, mountPartnerApp, mountSchedulePlanner,mountSessionPlayer,unmountSessionPlayer,mountRecordSheet,mountProgress,mountHistory,mountHomeKit,mountHealthImport, dragToClose, homeKitSummary, mountAsk, mountBodyPhotos, mountGoalSheet,mountTestSheet,mountCalibrationSheet,mountProgramPicker,unmountProgramPicker} from "./ui-components.js?v=h7a0cc5c676be";
+} from "./programming.js?v=hcc0b81d45d94";
+import { mountSocial, mountProfileSettings, mountPlan, mountExerciseCard, mountReadinessCard, mountSessionFeelCard, mountWarmupChecklist, mountWorkoutToolsCard, mountFocusShell, mountSessionSummary, mountAchievements, mountBodyMetrics, mountPartnerApp, mountSchedulePlanner,mountSessionPlayer,unmountSessionPlayer,mountRecordSheet,mountProgress,mountHistory,mountHomeKit,mountHealthImport, dragToClose, homeKitSummary, mountAsk, mountBodyPhotos, mountGoalSheet,mountTestSheet,mountCalibrationSheet,mountProgramPicker,unmountProgramPicker} from "./ui-components.js?v=hcc0b81d45d94";
 
 const DAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const TAB_TRAIN="train",TAB_PLAN="plan",TAB_PROGRESS="progress",TAB_YOU="you",TAB_SOCIAL="social";
@@ -1123,9 +1123,6 @@ function uiModePref(){
 }
 function coachedModeOn(){return uiModePref()==="coached"}
 function useWomenSoftUi(){return coachedModeOn()}
-function planCompactOn(){
-  return useWomenSoftUi()?sessionStorage.getItem("hw-plan-compact")!=="0":sessionStorage.getItem("hw-plan-compact")==="1";
-}
 // ── Training profiles (src/core/profiles.ts) ──
 // S.profileCfg holds the chosen profile and its settings. Without one, the user
 // is still finishing an old plan and everything below falls back to PLANS.
@@ -1252,8 +1249,6 @@ function phaseName(w){const _c=activeCfg();if(_c)return weekInfo(_c,w).phase;try
 function phaseClass(w){const _s=profilePhaseStep(w);if(_s)return["phase-hyp","phase-str","phase-peak","phase-test"][_s-1];return w<=4?"phase-hyp":w<=8?"phase-str":w<=12?"phase-peak":"phase-test"}
 /** 1–4 for profile blocks (thirds of the block, then taper/test), 0 for old plans. */
 function profilePhaseStep(w){const c=activeCfg();if(!c)return 0;const i=weekInfo(c,w);if(i.kind==="test"||i.kind==="taper")return 4;const t=w/c.weeks;return t<=.34?1:t<=.67?2:3;}
-function phaseColor(w){const _s=profilePhaseStep(w);if(_s)return["var(--ice)","var(--gold)","var(--fire)","var(--mint)"][_s-1];return w<=4?"var(--ice)":w<=8?"var(--gold)":w<=12?"var(--fire)":"var(--mint)"}
-function phaseAbbrev(w){const _s=profilePhaseStep(w);if(_s)return phaseName(w).split(" ")[0].slice(0,5);return w<=4?"Hyp":w<=8?"Str":w<=12?"Peak":"Test"}
 /** Reorder prescribed exercises for a calendar day (Plan + Train) from saved drag order. */
 function applyExerciseOrderForDate(dateIso,exs){
   if(!dateIso||!exs||!exs.length)return exs||[];
@@ -1347,10 +1342,6 @@ function estimateDayMinutes(plan){
     const e=exById(ex.eid);
     return{...ex,sets:Number(ex.sets)||1,reps:Number(ex.reps)||0,target:Number(ex.target)||0,unit:String(ex.unit||""),restSec:ex.restSec!=null?ex.restSec:(e&&e.rest?parseRestSec(e.rest):60)};
   }),6)));
-}
-function planFocusHeadline(focusStr){
-  const s=String(focusStr||"Session").split("·")[0].trim();
-  return s.length>56?s.slice(0,53)+"…":s;
 }
 function escPlanChip(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;")}
 // Build the scoring context from the onboarding profile/goals/schedule.
@@ -1595,31 +1586,6 @@ function trainingDatesInBlockWeek(blockWeek){
   return Array.from({length:7},(_,i)=>addCalendarDaysIso(from,i)).filter(d=>d>=S.program.start&&dows.has(parseIsoNoon(d).getDay()));
 }
 /** Calendar days from first to last session in this training week — marks train vs rest by schedule. */
-function calendarSpanRhythmDays(blockWeek){
-  const tDates=trainingDatesInBlockWeek(blockWeek);
-  if(!tDates.length)return[];
-  const sortedSch=sortedScheduleDays();
-  const min=tDates[0],max=tDates[tDates.length-1];
-  const out=[];
-  let cur=min;
-  while(cur&&cur<=max){
-    const dow=parseIsoNoon(cur).getDay();
-    out.push({iso:cur,dow,train:sortedSch.includes(dow)});
-    cur=addCalendarDaysIso(cur,1);
-  }
-  return out;
-}
-function rhythmStripHtmlForWeek(blockWeek){
-  const days=calendarSpanRhythmDays(blockWeek);
-  if(!days.length)return"";
-  const cells=days.map(d=>{
-    const short=shortDowLetter(d.dow);
-    const cls=d.train?"plan-rhythm-train":"plan-rhythm-rest";
-    const title=`${d.iso} · ${DAYS[d.dow]} · ${d.train?"Scheduled train day":"Rest / off template"}`;
-    return`<span class="plan-rhythm-cell ${cls}" title="${title.replace(/"/g,"&quot;")}" aria-label="${title.replace(/"/g,"&quot;")}">${short}</span>`;
-  }).join("");
-  return`<div class="plan-week-rhythm" role="group" aria-label="Train and rest days spanning this training week"><span class="plan-rhythm-label">Week rhythm</span><div class="plan-rhythm-cells">${cells}</div><span class="plan-rhythm-legend" aria-hidden="true"><span class="plan-rhythm-train">●</span> train <span class="plan-rhythm-rest">●</span> rest</span></div>`;
-}
 function rollingPlanForDate(dateIso){
   const prev=_genDate;_genDate=dateIso;
   try{return withDayGear(dateIso,()=>{const c=activeCfg();return c?profilePlanForDate(c,dateIso):legacyPlanForDate(dateIso)});}
@@ -1852,21 +1818,6 @@ function bindDateStrip(){
     render();
   });
 }
-function nextTrainingDotsHtml(maxDots){
-  const n=maxDots||6;
-  const today=iso();
-  let d=sortedScheduleDays().includes(new Date().getDay())?today:(nextTrainingIso(today)||today);
-  const parts=[];
-  for(let i=0;i<n&&d;i++){
-    const isToday=d===today;
-    const dow=parseIsoNoon(d).getDay();
-    const label=`${d} · ${DAYS[dow]} · ${parseIsoNoon(d).toLocaleDateString(undefined,{month:"short",day:"numeric"})}`;
-    const letter=shortDowLetter(dow);
-    parts.push(`<span class="train-tl-dot ${isToday?"train-tl-today":""}" title="${label}" aria-label="${label}">${letter}</span>`);
-    d=nextTrainingIso(d);
-  }
-  return parts.length?`<div class="train-tl" role="presentation"><span style="font-size:12px;color:var(--text3);margin-right:8px">Next sessions</span>${parts.join("")}</div>`:"";
-}
 function trimStaleSkipped(st){
   st=st||S;
   const o=st.skippedEidsByDate||{};
@@ -1915,30 +1866,6 @@ function weekIntentLine(w){
   const fa=(S.goals.focusAreas||[]).filter(Boolean);
   const faBit=fa.length?` · ${fa.slice(0,2).join(" & ")}`:"";
   return`This training week (${phase}): ${parts.join(" + ")||"full-body progress"}${faBit}.`;
-}
-function weeklyExpectedChanges(){
-  const plan=activeProgram();
-  const slots=Array.isArray(plan&&plan.slots)?plan.slots:[];
-  const score={glutes:0,core:0,back:0,posture:0};
-  const W={
-    glutes:{HL:3,GL:4,HYG:4,HB:2,FBC:1,CT:1,FB:2},
-    core:{CT:4,FBC:3,SR:2,TR:2,HB:2,FB:2,GL:2,HYG:2},
-    back:{HPL:4,HYL:4,HP:2,FB:2,HB:1,PW:2},
-    posture:{HPL:4,HYL:3,GL:2,HP:2,FB:2,TR:1,SR:1}
-  };
-  for(const sl of slots){
-    score.glutes+=W.glutes[sl]||0;
-    score.core+=W.core[sl]||0;
-    score.back+=W.back[sl]||0;
-    score.posture+=W.posture[sl]||0;
-  }
-  const mx=Math.max(1,...Object.values(score));
-  return{
-    glutes:Math.round(score.glutes/mx*100),
-    core:Math.round(score.core/mx*100),
-    back:Math.round(score.back/mx*100),
-    posture:Math.round(score.posture/mx*100)
-  };
 }
 function feelLiftDelta(feel){if(feel==="easy")return .007;if(feel==="hard")return -.011;return 0}
 function applyFeelToLogAdapt(log){
@@ -2050,13 +1977,13 @@ function celebrateFinish(){
   root.innerHTML="";
   root.classList.add("show");
   root.setAttribute("aria-hidden","false");
-  const n=70;
+  const n=36,inks=["var(--fire)","var(--text)","var(--mint)","var(--gold)"];
   for(let i=0;i<n;i++){
     const p=document.createElement("span");
     p.className="confetti-piece";
     p.style.left=Math.random()*100+"vw";
     p.style.animationDelay=Math.random()*0.28+"s";
-    p.style.background=`hsl(${Math.random()*360},82%,58%)`;
+    p.style.background=inks[i%inks.length];
     root.appendChild(p);
   }
   setTimeout(()=>{root.classList.remove("show");root.innerHTML="";root.setAttribute("aria-hidden","true")},4200);
@@ -2096,7 +2023,7 @@ function fillGlobalSearchResults(raw){
     if(topFreq.length){
       const rows=topFreq.map(([name,ct])=>{
         const e=EX.find(x=>x.name===name);
-        return`<button type="button" class="global-search-hit" data-kind="ex" data-eid="${escSearch(e?e.id:name)}"><span class="global-search-hit-title">${escSearch(name)}</span><span class="global-search-hit-sub">${ct} logs</span></button>`;
+        return`<button type="button" class="global-search-hit" data-kind="ex" data-eid="${escSearch(e?e.id:name)}"><span class="global-search-hit-title">${escSearch(name)}</span><span class="global-search-hit-sub">${ct} set${ct===1?"":"s"}</span></button>`;
       }).join("");
       sections.push(`<div class="global-search-section"><div class="global-search-sec-title">Frequent exercises</div>${rows}</div>`);
     }
@@ -2224,62 +2151,13 @@ let workoutWakeLock=null;
 function stopRestTimer(){if(restTimerId){clearInterval(restTimerId);restTimerId=null}const bar=document.getElementById("restBar");if(bar)bar.style.display="none"}
 // ── Home-gym loading: custom bar + finite plate inventory (kg or lb), snap
 //    each prescribed weight to the nearest total you can actually build. ──
-function defaultHomeGym(){
-  return{enabled:true,barLb:45,plateUnit:"lb",plates:[{w:45,pairs:2},{w:25,pairs:1},{w:10,pairs:1},{w:5,pairs:1},{w:2.5,pairs:1}],capLb:0};
-}
 function homeGymCfg(){const hg=(S.profile.prefs||{}).homeGym;return hg&&hg.plates?hg:null;}
-function plateWtToLb(w,unit){return unit==="kg"?w*LB_PER_KG:w;}
-// Nearest buildable total to targetLb → {total, perSideLb, plates:[{w,n}], unit, bar}.
-// cfg defaults to the saved config; the setup gate passes an uncommitted one to preview.
-function homeGymSolve(targetLb,cfg){
-  const hg=cfg||homeGymCfg();if(!hg||!hg.plates)return null;
-  const bar=Number(hg.barLb)||45;const unit=hg.plateUnit==="kg"?"kg":"lb";
-  const plates=(hg.plates||[]).map(p=>({w:Number(p.w)||0,lb:plateWtToLb(Number(p.w)||0,unit),pairs:Math.max(0,Math.floor(Number(p.pairs)||0))})).filter(p=>p.lb>0&&p.pairs>0).sort((a,b)=>b.lb-a.lb);
-  // reachable per-side sums (bounded knapsack) → smallest plate-count combo.
-  // Keys are per-side lb sums (rounded to 0.01), NOT ×100 integers — the
-  // accumulation reads the key back as a running total, so it must stay in lb.
-  const reach=new Map();reach.set(0,[]);
-  for(const p of plates){
-    for(const [sum,combo] of [...reach.entries()]){
-      for(let n=1;n<=p.pairs;n++){
-        const key=Math.round((sum+n*p.lb)*100)/100;
-        if(!reach.has(key))reach.set(key,[...combo,{w:p.w,n}]);
-      }
-    }
-  }
-  const cap=Number(hg.capLb)||0;
-  let best=null;
-  for(const [perSide,combo] of reach.entries()){
-    const total=bar+2*perSide;
-    if(cap&&total>cap+1e-6)continue;
-    if(!best||Math.abs(total-targetLb)<Math.abs(best.total-targetLb)-1e-6||(Math.abs(Math.abs(total-targetLb)-Math.abs(best.total-targetLb))<1e-6&&total<best.total))best={total,perSide,combo};
-  }
-  return best?{total:Math.round(best.total*10)/10,perSideLb:best.perSide,plates:best.combo,unit,bar}:null;
-}
 // Sorted list of all buildable totals (lb) — the "ladder" the player steps along.
-function homeGymLadder(cfg){
-  const hg=cfg||homeGymCfg();if(!hg||!hg.plates)return[];
-  const bar=Number(hg.barLb)||45;const unit=hg.plateUnit==="kg"?"kg":"lb";
-  const plates=(hg.plates||[]).map(p=>({lb:plateWtToLb(Number(p.w)||0,unit),pairs:Math.max(0,Math.floor(Number(p.pairs)||0))})).filter(p=>p.lb>0&&p.pairs>0);
-  let sums=new Set([0]);
-  for(const p of plates){const cur=[...sums];for(const s of cur){for(let n=1;n<=p.pairs;n++)sums.add(Math.round((s+n*p.lb)*100)/100);}}
-  const cap=Number(hg.capLb)||0;
-  const totals=[...sums].map(s=>Math.round((bar+2*s)*10)/10).filter(t=>!cap||t<=cap+1e-6).sort((a,b)=>a-b);
-  const out=[];for(const t of totals){if(!out.length||t-out[out.length-1]>0.05)out.push(t);}return out;
-}
-function homeGymPlateText(targetLb,cfg){
-  const s=homeGymSolve(targetLb,cfg);if(!s)return"";
-  if(!s.plates.length)return`Empty bar (${Math.round(s.bar*10)/10} lb)`;
-  const per=s.plates.map(p=>`${p.n>1?p.n+"×":""}${p.w}${s.unit}`).join(" + ");
-  const totalDisp=useMetric()?`${Math.round(s.total/LB_PER_KG*10)/10} kg`:`${Math.round(s.total*10)/10} lb`;
-  return`${per} per side · ${totalDisp}`;
-}
-// Same visual language as inlinePlateMathHtml, but for the user's own bar/plates.
-function homeGymPlateInlineHtml(targetLb){
-  const s=homeGymSolve(targetLb);if(!s)return"";
-  const barDisp=`${Math.round(s.bar*10)/10} lb bar`;
-  const body=s.plates.length?`Per side: <b style="color:var(--text)">${s.plates.map(p=>`${p.n>1?p.n+"×":""}${p.w}${s.unit}`).join(" + ")}</b> <span style="color:var(--text3)">(${barDisp})</span>`:`<b style="color:var(--text)">Empty bar</b> <span style="color:var(--text3)">(${barDisp})</span>`;
-  return`<div class="ex-plate-inline" style="font-size:12px;color:var(--text2);margin-top:4px;display:flex;align-items:center;gap:5px;line-height:1.3"><span>${body}</span></div>`;
+function homeGymLadder(cfg){const hg=cfg||homeGymCfg();return hg&&hg.plates?barLadder(hg):[];}
+/** What goes on each side for this load: your own plates at home, a standard set at a gym. */
+function plateLoadFor(lb,x){
+  if(!(lb>0)||!x.barbell||x.isRun||x.unit!=="lb")return null;
+  return loadBar(lb,x.ladder&&x.ladder.length?homeGymCfg():GYM_BAR[useMetric()?"kg":"lb"]);
 }
 function snapToLadder(lb,ladder){
   if(!ladder||!ladder.length)return lb;
@@ -2288,88 +2166,8 @@ function snapToLadder(lb,ladder){
   return best;
 }
 // Today is a home-gym session only if the user marked it so AND a bar/plate config exists.
-function isHomeSessionToday(){
-  const kit=homeKit();return trainsAtHome(activeTrainIso())===true&&!!kit&&kit.have.includes("barbell")&&!!homeGymCfg();
-}
-function calcPlatesPerSide(totalLb,barLb){
-  if(totalLb<=0)return{ok:true,plates:[],perSide:0,note:""};
-  const perSide=(totalLb-barLb)/2;
-  if(perSide<=0)return{ok:true,plates:[],perSide:0,note:""};
-  const sizes=[45,35,25,10,5,2.5];
-  let left=Math.round(perSide*100)/100;
-  const plates=[];
-  for(const p of sizes){const n=Math.floor((left+1e-6)/p);if(n>0){plates.push({lb:p,n});left=Math.round((left-n*p)*100)/100}}
-  if(left>0.2)return{ok:false,plates,perSide,left};
-  return{ok:true,plates,perSide};
-}
-function formatPlateResult(r,barLb){
-  if(r.perSide<=0)return`No plates needed (bar ${barLb} lb matches or exceeds target).`;
-  if(!r.ok)return`Closest fit — ${r.perSide} lb/side loads to ${barLb+2*r.perSide} lb total. Remainder ~${r.left} lb/side needs micro plates or a different target.`;
-  const parts=r.plates.map(x=>x.n+"×"+x.lb).join(" + ");
-  return`${r.perSide} lb per side: ${parts||"(none)"} — check total: ${barLb+2*r.perSide} lb`;
-}
-function calcPlatesPerSideKg(totalKg,barKg){
-  if(totalKg<=0)return{ok:true,plates:[],perSide:0,note:""};
-  const perSide=(totalKg-barKg)/2;
-  if(perSide<=0)return{ok:true,plates:[],perSide:0,note:""};
-  const sizes=[25,20,15,10,5,2.5,1.25];
-  let left=Math.round(perSide*100)/100;
-  const plates=[];
-  for(const p of sizes){const n=Math.floor((left+1e-6)/p);if(n>0){plates.push({kg:p,n});left=Math.round((left-n*p)*100)/100}}
-  if(left>0.15)return{ok:false,plates,perSide,left};
-  return{ok:true,plates,perSide};
-}
-function formatPlateResultKg(r,barKg){
-  if(r.perSide<=0)return`No plates needed (bar ${barKg} kg matches or exceeds target).`;
-  if(!r.ok)return`Closest fit — ${r.perSide} kg/side loads to ${barKg+2*r.perSide} kg total. Remainder ~${r.left} kg/side — add change plates or adjust target.`;
-  const parts=r.plates.map(x=>x.n+"×"+x.kg).join(" + ");
-  return`${r.perSide} kg per side: ${parts||"(none)"} — check total: ${barKg+2*r.perSide} kg`;
-}
-// Compact "per side" plate breakdown shown directly on a barbell lift card —
-// no mental math at the rack. Reuses the calculator's plate logic.
-function inlinePlateMathHtml(ex){
-  try{
-    if(!ex||exerciseNeeds(ex.eid)!=="barbell")return"";
-    if(String(ex.unit||"")!=="lb")return"";
-    const tgtLb=Number(ex.target)||0;
-    if(tgtLb<=0)return"";
-    let parts,bar,unit;
-    if(useMetric()){
-      bar=20;unit="kg";
-      const totalKg=Math.round((tgtLb/LB_PER_KG)/2.5)*2.5;
-      const r=calcPlatesPerSideKg(totalKg,bar);
-      if(r.perSide<=0)return"";
-      parts=r.plates.map(x=>(x.n>1?x.n+"×":"")+x.kg).join(" + ")+(r.ok?"":" ≈");
-    }else{
-      bar=45;unit="lb";
-      const r=calcPlatesPerSide(tgtLb,bar);
-      if(r.perSide<=0)return"";
-      parts=r.plates.map(x=>(x.n>1?x.n+"×":"")+x.lb).join(" + ")+(r.ok?"":" ≈");
-    }
-    if(!parts.trim())return"";
-    return`<div class="ex-plate-inline" style="font-size:12px;color:var(--text2);margin-top:4px;display:flex;align-items:center;gap:5px;line-height:1.3"><span aria-hidden="true">🏋️</span><span>Per side: <b style="color:var(--text)">${parts}</b> <span style="color:var(--text3)">(${bar} ${unit} bar)</span></span></div>`;
-  }catch(e){return"";}
-}
-function trainPlateHelperBlockHtml(){
-  const m=useMetric();
-  const hint=m?"Pairs per side for standard kg plates (25, 20, 15, 10, 5, 2.5, 1.25 kg).":"Pairs per side for standard plates (45, 35, 25, 10, 5, 2.5 lb).";
-  const totLab=m?"Target total (kg)":"Target total (lb)";
-  const ph=m?"e.g. 102.5":"e.g. 225";
-  const barInner=m?`<option value="20" selected>20 kg</option><option value="15">15 kg</option><option value="10">10 kg technique</option><option value="0">No bar</option>`:`<option value="45" selected>45 lb</option><option value="35">35 lb</option><option value="20">20 lb technique</option><option value="0">No bar</option>`;
-  const blab=m?"Bar (kg)":"Bar weight";
-  return`<p style="font-size:12px;color:var(--text2);margin-bottom:10px">${hint}</p>
-      <div class="grid3">
-        <div><label>${totLab}</label><input type="number" id="tw-pl-total" step="0.5" placeholder="${ph}" min="0"></div>
-        <div><label>${blab}</label><select id="tw-pl-bar">${barInner}</select></div>
-        <div style="align-self:end"><button type="button" class="btn btn-secondary-solid btn-block" id="tw-pl-calc">Calculate</button></div>
-      </div>`;
-}
-function runPlateCalc(totalInput,barInput){
-  const total=Number(totalInput)||0,bar=Number(barInput)||0;
-  if(total<=0)return{err:"Enter a target weight."};
-  if(useMetric()){const r=calcPlatesPerSideKg(total,bar);return{text:formatPlateResultKg(r,bar)}}
-  const r=calcPlatesPerSide(total,bar);return{text:formatPlateResult(r,bar)};
-}
+function barAtHome(d){const kit=homeKit();return trainsAtHome(d)===true&&!!kit&&kit.have.includes("barbell")&&!!homeGymCfg();}
+const isHomeSessionToday=()=>barAtHome(activeTrainIso());
 function normalizeTabs(){if(tab==="dash"||tab==="ref"){tab=TAB_PROGRESS}else if(tab==="today"){tab=TAB_TRAIN}else if(tab==="log"){tab=TAB_PROGRESS}else if(tab==="program")tab=TAB_PLAN;else if(tab==="settings"){tab=TAB_YOU;youSub="settings"}else if(tab===TAB_SOCIAL){tab=TAB_YOU;youSub="community"}if(tab===TAB_YOU&&(youSub==="home"||youSub==="ref"))youSub="settings"}
 function isExLoggedToday(eid){const e=exById(eid),name=e?e.name:eid;const d=activeTrainIso();return S.logs.some(l=>l.date===d&&l.exercise===name)}
 /* ── Exercise classification ──────────────────────────────────────────────
@@ -2434,7 +2232,6 @@ function weeksInARow(){
   while(on.has(d)){n++;d=addCalendarDaysIso(d,-7)}
   return n;
 }
-function weekHasLogs(w){const dates=trainingDatesInBlockWeek(w);return dates.some(ds=>S.logs.some(l=>l.date===ds))}
 function toast(m,opt){
   opt=opt||{};
   const el=document.getElementById("toast");if(!el)return;
@@ -2605,7 +2402,7 @@ function tintAnatomySvg(svgText,intensity){
     let lvl=p?1:s?0.72:t?0.45:0;
     const hit=p||s||t;
     if(hit&&b){el.setAttribute("fill","#ffd740");el.setAttribute("fill-opacity",String(Math.max(0.45,lvl)))}
-    else if(hit){el.setAttribute("fill","#00e676");el.setAttribute("fill-opacity",String(Math.max(0.35,lvl)))}
+    else if(hit){el.setAttribute("fill","#2f9e78");el.setAttribute("fill-opacity",String(Math.max(0.35,lvl)))}
     else if(b){el.setAttribute("fill","#ff6b35");el.setAttribute("fill-opacity","0.65")}
     else {
       const base=el.getAttribute("fill");
@@ -2638,7 +2435,7 @@ async function hydrateAnatomyNode(node){
   const parsed=JSON.parse(decodeURIComponent(node.dataset.map||"%7B%7D"));
   const front=tintAnatomySvg(frontSrc,parsed);
   const back=tintAnatomySvg(backSrc,parsed);
-  node.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><div class="row" style="gap:6px"><button class="btn btn-sm btn-ghost anat-view active" data-view="both">Both</button><button class="btn btn-sm btn-ghost anat-view" data-view="front">Front</button><button class="btn btn-sm btn-ghost anat-view" data-view="back">Back</button></div><div style="font-size:12px;color:var(--text2)" class="anat-readout">Tap a highlighted muscle to inspect</div></div><div class="anatomy-grid" style="position:relative"><div class="anatomy-panel anat-front">${front}<div class="anatomy-lbl">FRONT</div></div><div class="anatomy-panel anat-back">${back}<div class="anatomy-lbl">BACK</div></div><div class="anat-tooltip" id="anat-tooltip" hidden></div></div>`;
+  node.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><div class="row" style="gap:6px"><button class="btn btn-sm btn-ghost anat-view active" data-view="both">Both</button><button class="btn btn-sm btn-ghost anat-view" data-view="front">Front</button><button class="btn btn-sm btn-ghost anat-view" data-view="back">Back</button></div><div style="font-size:12px;color:var(--text2)" class="anat-readout">Tap a colored muscle</div></div><div class="anatomy-grid" style="position:relative"><div class="anatomy-panel anat-front">${front}<div class="anatomy-lbl">Front</div></div><div class="anatomy-panel anat-back">${back}<div class="anatomy-lbl">Back</div></div><div class="anat-tooltip" id="anat-tooltip" hidden></div></div>`;
   const setView=v=>{
     const f=node.querySelector(".anat-front"),b=node.querySelector(".anat-back");
     if(v==="front"){f.style.display="block";b.style.display="none";}
@@ -2726,7 +2523,7 @@ function postpartumMicroRoutine(dayIdx){
 }
 function bodyMapSVG(grow=[],burn=[]){
   const has=z=>grow.includes(z)||burn.includes(z);
-  const color=z=>grow.includes(z)&&burn.includes(z)?"#ffd740":grow.includes(z)?"#00e676":burn.includes(z)?"#ff6b35":"#2a2a38";
+  const color=z=>grow.includes(z)&&burn.includes(z)?"#ffd740":grow.includes(z)?"#2f9e78":burn.includes(z)?"#ff6b35":"#2a2a38";
   const p=(d,z)=>`<path d="${d}" fill="${color(z)}" opacity="${has(z)?0.95:0.2}" stroke="#202233" stroke-width="0.8"/>`;
   return `<svg viewBox="0 0 520 260" width="100%" height="210" role="img" aria-label="Anatomy heatmap">
     <rect x="0" y="0" width="520" height="260" rx="12" fill="#111320"/>
@@ -2845,6 +2642,13 @@ function plainRx(ex,range){
   if(ru==="sec/side")return`${pre}${ex.reps} sec each side`;
   return`${pre}${range&&ex.repRange?ex.repRange.join("–"):ex.reps}${sets>1?"":" reps"}`;
 }
+/** Sets, reps and the weight you'll actually see when the exercise opens: "3 × 6 · 260 lb". */
+function todayRx(ex,atHome=isHomeSessionToday()){
+  const lb=Number(ex.target)||0,u=String(ex.unit||"").toLowerCase();
+  if(coachedModeOn()||!(lb>0)||!/^lb/.test(u))return plainRx(ex);
+  const home=u==="lb"&&atHome&&exerciseNeeds(ex.eid)==="barbell";
+  return`${plainRx(ex)} · ${formatLoadLbText(home?snapToLadder(lb,homeGymLadder()):lb)}${/hand/.test(u)?" each":""}`;
+}
 const exLine=(ex,range)=>{const e=exById(ex.eid);return`${e?e.name:ex.eid}: ${plainRx(ex,range===true)}`;};
 function profileSample(id){
   const c=normalizeConfig({id});
@@ -2893,7 +2697,7 @@ async function finishOnboarding(r){
 function openProgramPicker(startAt,opts={}){
   document.querySelectorAll(".pk-host").forEach(h=>h.remove());
   const host=document.createElement("div");host.className="sp-host pk-host";
-  host.innerHTML=`<div class="pk-overlay" role="dialog" aria-modal="true" aria-label="Change program"><div class="ob-card pk-card"></div></div>`;
+  host.innerHTML=`<div class="pk-overlay" role="dialog" aria-modal="true" aria-label="Change program"><div class="pk-card"></div></div>`;
   document.body.appendChild(host);
   const card=host.querySelector(".pk-card");
   const close=()=>{try{unmountProgramPicker(card)}catch(e){}host.remove();};
@@ -3048,10 +2852,10 @@ const IC={
   spark:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10l-5.6 1.9L12 18l-2.4-6.1L4 10l6.1-1.2z"/></svg>'
 };
 const NAV_ICONS={
-  train:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5a2 2 0 0 0-3 0L2 8l4.5 4.5M17.5 6.5a2 2 0 0 1 3 0L22 8l-4.5 4.5"/><path d="M2 12h20"/><path d="M6 12v4a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-4"/></svg>`,
-  plan:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>`,
-  progress:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>`,
-  you:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>`
+  train:`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12h6"/><rect x="5.5" y="6.5" width="3.5" height="11" rx="1.3"/><rect x="15" y="6.5" width="3.5" height="11" rx="1.3"/><path d="M2.75 9.75v4.5M21.25 9.75v4.5"/></svg>`,
+  plan:`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>`,
+  progress:`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>`,
+  you:`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>`
 };
 function navTabs(){
   return[[TAB_TRAIN,"Today","Your session & log",NAV_ICONS.train],[TAB_PLAN,"Plan","Weekly schedule & block",NAV_ICONS.plan],[TAB_PROGRESS,"Progress","Trends, records & history",NAV_ICONS.progress],[TAB_YOU,"You","Profile, settings & community",NAV_ICONS.you]];
@@ -3106,10 +2910,13 @@ function renderTabBar(){
   bar.innerHTML=navTabs().map(([id,lb,hint,ic])=>`<button class="tabbar-btn ${tab===id?"active":""}" data-t="${id}" type="button" aria-label="${lb}: ${hint}" ${tab===id?'aria-current="page"':""}><span class="tabbar-ic" aria-hidden="true">${ic}</span>${lb}${id===TAB_TRAIN?trainStatusBadge("tabbar-badge"):""}</button>`).join("");
   bar.querySelectorAll(".tabbar-btn").forEach(b=>b.onclick=()=>{triggerHaptic("light");closeTransientOverlays();const t=b.dataset.t;if(location.hash==="#"+t){tab=t;render();window.scrollTo({top:0,behavior:"smooth"});}else location.hash=t;});
 }
+let _navWatch=false;
 function renderNav(){
+  // The page title shrinks into the header once the page moves.
+  if(!_navWatch){_navWatch=true;const f=()=>{const n=document.getElementById("mainNav");if(n)n.classList.toggle("nav-scrolled",window.scrollY>12)};window.addEventListener("scroll",f,{passive:true});f()}
   renderNavBanners();
   const el=document.getElementById("navInner");const w=S.program.week;
-  el.innerHTML=`<div class="logo">Hybrid<span class="logo-tag">Training</span></div><button type="button" class="nav-search-btn" id="nav-global-search" aria-label="Open search" title="Search"><svg class="nav-search-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>`+navTabs().map(([id,lb,hint,ic])=>`<button class="nav-btn ${tab===id?"active":""}" data-t="${id}" type="button" aria-label="${lb}: ${hint}" ${tab===id?'aria-current="page"':""} style="position:relative"><span class="nav-ic" aria-hidden="true">${ic}</span><span class="nav-lb">${lb}</span>${id===TAB_TRAIN?trainStatusBadge("nav-train-status"):""}</button>`).join("")+
+  el.innerHTML=`<h1 class="nav-title">${(navTabs().find(t=>t[0]===tab)||navTabs()[0])[1]}</h1><button type="button" class="nav-search-btn" id="nav-global-search" aria-label="Open search" title="Search"><svg class="nav-search-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>`+navTabs().map(([id,lb,hint,ic])=>`<button class="nav-btn ${tab===id?"active":""}" data-t="${id}" type="button" aria-label="${lb}: ${hint}" ${tab===id?'aria-current="page"':""} style="position:relative"><span class="nav-ic" aria-hidden="true">${ic}</span><span class="nav-lb">${lb}</span>${id===TAB_TRAIN?trainStatusBadge("nav-train-status"):""}</button>`).join("")+
     `<div class="nav-pill" id="navPill">Week ${w} of ${programWeeks()}</div>`+
     `<span class="nav-sync-indicator ${typeof navigator!=="undefined"&&navigator.onLine?"online":"offline"}" id="navSyncInd" title="${typeof navigator!=="undefined"&&navigator.onLine?"Synced":"Offline"}">${typeof navigator!=="undefined"&&navigator.onLine?"●":"○"}</span>`;
   el.querySelectorAll(".nav-btn[data-t]").forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(location.hash==="#"+t){tab=t;render();}else location.hash=t;});
@@ -3531,33 +3338,6 @@ const TRAINING_TIPS=[
   "The best program is the one you'll actually do. Adherence > optimization.",
   "Grip strength correlates with longevity. Don't neglect deadlifts and carries."
 ];
-function womenProgramSummary(){
-  if(womenBlueprintMode()==="none")return null;
-  const mode=womenBlueprintMode();
-  const tier=womenBaselineTier();
-  const life=(S.profile.prefs||{}).lifeStage||"general";
-  const eq=(S.profile.prefs||{}).equipment||"gym";
-  const style=(S.profile.prefs||{}).style||"balanced";
-  const fa=S.goals.focusAreas||[];
-  const label={
-    hourglass:"Hourglass Sculpt",
-    glute_shelf:"Glute Shelf Program",
-    posture:"Back + Posture Tone",
-    pilates:"Pilates Plus Tone",
-    home:"Home Sculpt",
-    pregnancy:"Pregnancy Safe",
-    postpartum:"Postpartum Recovery",
-    balanced:"Balanced Sculpt"
-  }[mode]||"Balanced Sculpt";
-  const tracks=[
-    "Glute shelf/side-booty block (thrusts, hydrants, clamshells, kicks)",
-    "Hourglass back/arms block (rows, cross press, posture work)",
-    "Lower-belly deep-core block (toe taps, suitcase, leg raise, plank)",
-    "10-20 min saveable finisher circuits"
-  ];
-  if(life==="pregnancy"||life==="postpartum"){tracks[0]="Life-stage-safe core + pelvic floor restoration";tracks[3]="Low-impact recovery circuit (DR/pelvic safe)";}
-  return{label,tier,life,eq,style,fa,tracks};
-}
 function slotMeta(slot){
   const meta={
     HP:{muscles:"Chest, triceps, upper-back",why:"Pressing strength and upper-body muscle.",expect:"Bench/press performance improves."},
@@ -3675,7 +3455,7 @@ function renderTrain(){return`<div id="train-inner">${renderToday()}</div>`}
 function renderYou(){
   if((youSub!=="settings"&&youSub!=="community")||!currentUser)youSub="settings";
   const tabs=currentUser?`<div class="subtab-row you-subtabs" role="tablist" aria-label="You sections">${[["settings","Settings"],["community","Community"]].map(([k,l])=>`<button type="button" class="subtab ${youSub===k?"on":""} you-sub" role="tab" aria-selected="${youSub===k}" data-s="${k}">${l}</button>`).join("")}</div>`:"";
-  return`<div class="page-head"><h1 class="greet">You</h1></div>${tabs}<div id="you-inner">${youSub==="community"?`<div class="pane show" id="p-social"></div>`:renderSettings()}</div>`;
+  return`${tabs}<div id="you-inner">${youSub==="community"?`<div class="pane show" id="p-social"></div>`:renderSettings()}</div>`;
 }
 function bindTrain(){bindToday()}
 function bindYou(){
@@ -3739,14 +3519,13 @@ function renderToday(){
   const startLabel=isPreviewDay?"Do it today instead":allDone?(finalized?"Review session":"Wrap up session"):startedSome?(finalized?"Add more sets":"Resume session"):"Start session";
   const firstName=S.profile.name==="Athlete"?"":((S.profile.name||"").trim().split(/\s+/)[0])||"";
 // One alert at a time, most useful first. The rest can wait until it's dealt with.
-  const alerts=[planCardHtml(),!!catchBanner&&`<div class="session-banner" role="status">This is the workout you missed, moved to today.</div>`,`${miss?`<div class="card section miss-card"><h2 class="pn-title">You missed ${miss.dayName}</h2><p class="pn-text">${sessionName(rollingPlanForDate(miss.date))}. Do it another day, or let it go.</p><button type="button" class="pk-secondary" id="miss-more">Choose what to do</button><button type="button" class="pk-link" id="miss-skip">Skip it</button></div>`:""}`,`${showOffDayCatch?`<div class="card section" style="border-left:3px solid var(--border-lit)"><div style="font-size:13px;font-weight:600">Optional catch-up</div><details class="info-accordion" style="margin-top:6px"><summary class="info-accordion-sum">Why am I seeing this?</summary><p style="font-size:12px;color:var(--text2);margin:8px 0 0;line-height:1.45">No extra work is scheduled for today — totally optional. Add the queued session if you want more: <b style="color:var(--text)">${catchLabel||"Queued session"}</b></p></details><button type="button" class="btn btn-secondary-solid btn-sm" id="catchup-add-today" style="margin-top:8px">Add to today</button></div>`:""}`,deloadBannerHtml(w),`${!activeCfg()&&isTaperWeek(w)&&!isDeloadWeek(w)?`<div class="card section taper-banner"><div class="taper-banner-body"><div class="taper-banner-title">Taper Week ${w}</div><div class="taper-banner-text">Volume reduced by 40% while intensity stays high. This primes your nervous system for ${w===12?"next week's Test":"the Peak phase"}.</div></div></div>`:""}`];
+  const alerts=[planCardHtml(),!!catchBanner&&`<div class="session-banner" role="status">This is the workout you missed, moved to today.</div>`,`${miss?`<div class="card section miss-card"><h2 class="pn-title">You missed ${miss.dayName}</h2><p class="pn-text">${sessionName(rollingPlanForDate(miss.date))}. Do it another day, or let it go.</p><div class="k-row"><button type="button" class="k-btn" id="miss-skip">Skip it</button><button type="button" class="k-btn k-btn-main" id="miss-more">Move it</button></div></div>`:""}`,`${showOffDayCatch?`<div class="card section" style="border-left:3px solid var(--border-lit)"><div style="font-size:13px;font-weight:600">Optional catch-up</div><details class="info-accordion" style="margin-top:6px"><summary class="info-accordion-sum">Why am I seeing this?</summary><p style="font-size:12px;color:var(--text2);margin:8px 0 0;line-height:1.45">No extra work is scheduled for today — totally optional. Add the queued session if you want more: <b style="color:var(--text)">${catchLabel||"Queued session"}</b></p></details><button type="button" class="btn btn-secondary-solid btn-sm" id="catchup-add-today" style="margin-top:8px">Add to today</button></div>`:""}`,deloadBannerHtml(w),`${!activeCfg()&&isTaperWeek(w)&&!isDeloadWeek(w)?`<div class="card section taper-banner"><div class="taper-banner-body"><div class="taper-banner-title">Taper Week ${w}</div><div class="taper-banner-text">Volume reduced by 40% while intensity stays high. This primes your nervous system for ${w===12?"next week's Test":"the Peak phase"}.</div></div></div>`:""}`];
   const alert=alerts.find(a=>a&&String(a).trim())||"";
   const short=plan.quickNote?`<p class="today-hero-note">${plan.shortened?"Shortened to two exercises to ease you back in after a missed workout.":"Shortened to two exercises: you chose short sessions in Settings."}${plan.shortened?` <button type="button" class="link-btn" id="today-full">Do the full session</button>`:""}</p>`:"";
   const start=plan.exs.length?`<button type="button" class="btn btn-cta btn-block today-start" id="train-begin-session">${startLabel}</button>${isPreviewDay?`<p class="today-hero-hint">This is a preview. Workouts are saved to the day you do them.</p>`:""}`:"";
   // A run outdoors is the same from the gym or from home.
   const place=(plan.exs||[]).some(x=>!isRunExerciseName((exById(x.eid)||{}).name||""))?trainsAtHome(dayIso):null;
   return`<div id="p-today" class="${plan.exs.length?"train-session-active":""}">
-  <div class="page-head"><div class="greet-row"><h1 class="greet">Today</h1><button type="button" class="greet-gear" id="greet-settings" aria-label="Open settings">${IC.gear}</button></div></div>
   ${dateStripHtml()}
   ${trainSessionDate&&trainSessionDate!==iso()?`<div class="session-banner" role="status"><span>Viewing <b style="color:var(--text)">${dayLabel(trainSessionDate)}</b></span> <button type="button" class="btn btn-sm btn-secondary-solid" id="train-clear-date">Back to today</button></div>`:""}
   <div class="card today-hero section">
@@ -3756,18 +3535,18 @@ function renderToday(){
     ${plan.exs.length?`<div class="today-hero-meta">About ${estimateDayMinutes(plan)} min, ${plan.exs.length} exercise${plan.exs.length!==1?"s":""}${place===null?"":place?", at home":", gym"}${place===null?"":` <button type="button" class="link-btn" id="today-home-gym">Change</button>`}</div>`:`<div class="today-hero-meta">Nothing scheduled. Rest is part of the plan.</div>`}
     ${short}${start}
     ${plan.exs.length&&!isPreviewDay?`<div id="readiness-mount"></div>`:""}
-    ${plan.exs.length?`<div class="today-next"><div class="today-next-label">The session</div>${plan.exs.map((ex,i)=>{const e=exById(ex.eid);const nm=e?e.name:ex.eid;const exDone=prog[i].done>=prog[i].total;const spine=isRunExerciseName(nm)?"spine-run":(ex._abFinisher?"spine-core":"spine-lift");return`<div class="today-next-row ${spine}${exDone?" done":""}"><span class="today-next-num">${exDone?"✓":i+1}</span><span class="today-next-name">${nm}</span><span class="today-next-rx">${coachedModeOn()?plainRx(ex):formatPrescribedRx(ex)}</span></div>`}).join("")}</div>`:""}
+    ${plan.exs.length?`<div class="today-next">${plan.exs.map((ex,i)=>{const e=exById(ex.eid);const nm=e?e.name:ex.eid;const exDone=prog[i].done>=prog[i].total;return`<div class="today-next-row${exDone?" done":""}"><span class="today-next-name">${nm}</span><span class="today-next-rx">${exDone?`<span class="today-next-tick" role="img" aria-label="Done">✓</span>`:""}${todayRx(ex)}</span></div>`}).join("")}</div>`:""}
     ${plan.exs.length&&plan.summary?`<p class="today-hero-note">${escPlanChip(plan.summary)}</p>`:""}${plan.exs.length&&plan.deloadHint?`<div class="today-hero-note">${escPlanChip(plan.deloadHint)}</div>`:""}
   </div>
   ${alert}
-  <div class="today-quick-row">
-    <button type="button" class="chip-action" id="train-reschedule">${IC.cal} Move or skip</button>
-    <button type="button" class="chip-action" id="train-bring-friend">${IC.users} Train with a friend</button>
+  <div class="set-group section">
+    <button type="button" class="set-row" id="train-reschedule"><span>Move or skip</span><span class="set-val"></span><span class="pg-chev" aria-hidden="true">›</span></button>
+    <button type="button" class="set-row" id="train-bring-friend"><span>Train with a friend</span><span class="set-val"></span><span class="pg-chev" aria-hidden="true">›</span></button>
+  ${plan.exs.length?`<details class="settings-fold" id="today-impact-fold"><summary class="set-row"><span>Muscles worked</span><span class="set-val"></span><span class="pg-chev" aria-hidden="true">›</span></summary><div class="settings-fold-body"><div class="fig-wrap">${anatomyContainer(zones)}<div class="fig-legend"><span><span class="dot" style="background:#2f9e78;opacity:1"></span>Primary</span><span><span class="dot" style="background:#2f9e78;opacity:.72"></span>Secondary</span><span><span class="dot" style="background:#2f9e78;opacity:.45"></span>Tertiary</span><span><span class="dot" style="background:#ff6b35;opacity:.65"></span>Burn</span></div></div>${meta?`<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px"><div style="font-size:12px;color:var(--text2);margin-bottom:4px"><b style="color:var(--text)">Target:</b> ${meta.muscles}</div><div style="font-size:12px;color:var(--text2);margin-bottom:4px"><b style="color:var(--text)">Purpose:</b> ${meta.why}</div><div style="font-size:12px;color:var(--text2)"><b style="color:var(--text)">Progress:</b> ${meta.expect}</div></div>`:""}</div></details>`:""}
+  ${plan.exs.length?`<details class="settings-fold" id="train-ease-panel"><summary class="set-row"><span>Program feels too heavy</span><span class="set-val"></span><span class="pg-chev" aria-hidden="true">›</span></summary><div class="settings-fold-body"><p class="k-sub">Lowers every weight and pace by about 5% and gives each session 5 more minutes.</p><button type="button" class="k-btn" id="train-ease-go">Ease my program</button></div></details>`:""}
   </div>
-  ${plan.exs.length?`<details class="card section" id="today-impact-fold"><summary style="font-size:13px;font-weight:600;cursor:pointer;list-style:none">What today works <span style="font-size:12px;color:var(--text3);font-weight:400">· muscle map${meta?" & coaching notes":""}</span></summary><div class="fig-wrap" style="margin-top:10px"><div class="fig-title">Combined stimulus</div>${anatomyContainer(zones)}<div class="fig-legend"><span><span class="dot" style="background:#00e676;opacity:1"></span>Primary</span><span><span class="dot" style="background:#00e676;opacity:.72"></span>Secondary</span><span><span class="dot" style="background:#00e676;opacity:.45"></span>Tertiary</span><span><span class="dot" style="background:#ff6b35;opacity:.65"></span>Burn</span></div></div>${meta?`<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px"><div style="font-size:12px;color:var(--text2);margin-bottom:4px"><b style="color:var(--text)">Target:</b> ${meta.muscles}</div><div style="font-size:12px;color:var(--text2);margin-bottom:4px"><b style="color:var(--text)">Purpose:</b> ${meta.why}</div><div style="font-size:12px;color:var(--text2)"><b style="color:var(--text)">Progress:</b> ${meta.expect}</div></div>`:""}</div></details>`:""}
   ${micro?`<div class="card section" style="border-left:3px solid var(--gold)"><div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:4px">Posture / prehab add-on</div><ol style="margin-left:16px;color:var(--text2);font-size:12px">${micro.map(x=>`<li>${x}</li>`).join("")}</ol></div>`:""}
   ${!plan.exs.length?`<div class="card section" style="text-align:center;padding:28px"><p style="font-size:15px;color:var(--text);font-weight:700;margin-bottom:8px">Recovery day</p><p style="font-size:13px;color:var(--text2)">Light walk or easy mobility — optional. Come back on your next scheduled train day.</p></div>${mindDomainHtml()}`:""}
-  ${plan.exs.length?`<details class="card section" id="train-ease-panel"><summary style="font-size:13px;font-weight:600;cursor:pointer;list-style:none">Program feels too heavy? <span style="font-size:12px;color:var(--text3);font-weight:400">· ease it</span></summary><p style="font-size:12px;color:var(--text2);margin:10px 0;line-height:1.45">Nudge all lift/run adaptation down ~5% and add 5 minutes to your session budget (max 75 min).</p><button type="button" class="btn btn-cta btn-sm" id="train-ease-go">Ease my program</button></details>`:""}
   </div>`;
 }
 function generateWarmupSets(plan){
@@ -3841,7 +3620,7 @@ async function logSingleSetForExercise(i){
   delete S.sessionAdaptedByDate[dayIso];
   resolveCatchUpQueueAfterLog(dayIso);
   if(!isRunExerciseName(name))checkVolumeMilestones();
-  if(awardBlockCompletionBadge()){celebrateFinish();setTimeout(()=>showCustomModal("🏅 Block Complete!",`You finished all ${programWeeks()} weeks. The medal is in your Trophy Room.`,{confirmLabel:"View Trophy Room",cancelLabel:"Close"}),700)}
+  if(awardBlockCompletionBadge()){celebrateFinish();setTimeout(()=>showCustomModal("Block complete",`You finished all ${programWeeks()} weeks. The medal is in your Trophy Room.`,{confirmLabel:"View Trophy Room",cancelLabel:"Close"}),700)}
   await persist();
   return{ok:true,name,setNo,maxSets,aR,aW,outcome:out,ex};
 }
@@ -3910,7 +3689,7 @@ function coachInsights(){
   for(const [cid,clbl] of [["bench","bench"],["squat","squat"],["deadlift","deadlift"]]){
     const ce=exById(cid);if(!ce)continue;
     if((S.logs||[]).some(l=>l.exercise===ce.name))continue;
-    ins.push({k:"cal-"+cid,tone:"info",title:`Dial in your ${clbl} starting weight`,body:coachedModeOn()?"One comfortable set — no maxing out needed. Takes 30 seconds.":"No logged sets for this lift, so its 1RM is a bodyweight estimate. One submax set calibrates it (Epley).",why:"You haven't logged this lift yet — its target weights come from a bodyweight estimate, not your actual strength.",action:{label:"Calibrate",hash:"cal:"+cid}});
+    ins.push({k:"cal-"+cid,tone:"info",title:`Dial in your ${clbl} starting weight`,body:coachedModeOn()?"One comfortable set — no maxing out needed. Takes 30 seconds.":"This is a guess from your body weight. One hard set you log makes it accurate.",why:"You haven't logged this lift yet — its target weights come from a bodyweight estimate, not your actual strength.",action:{label:"Calibrate",hash:"cal:"+cid}});
     break;
   }
   const w=S.program.week;
@@ -3927,7 +3706,7 @@ function coachInsights(){
     if(drift.length){
       const [nm,v]=drift.sort((a,b)=>Math.abs(Number(b[1])-1)-Math.abs(Number(a[1])-1))[0];
       const pct=Math.round((Number(v)-1)*100);
-      ins.push({k:"adapt",tone:"info",title:`Your ${nm} targets auto-adjusted ${pct>0?"+":""}${pct}%`,body:coachedModeOn()?"The plan follows what you actually lift — not the other way around.":"Cumulative adaptation multiplier applied to prescriptions, driven by your set outcomes.",why:"Every finalized session nudges future targets toward your demonstrated capacity."});
+      ins.push({k:"adapt",tone:"info",title:`Your ${nm} weights are ${pct>0?"up":"down"} ${Math.abs(pct)}%`,body:"The plan follows what you actually lift.",why:"Every finalized session nudges future targets toward your demonstrated capacity."});
     }
   }catch(e4){}
   return ins.slice(0,4);
@@ -4281,8 +4060,9 @@ async function finalizeSession(day){
   triggerHaptic("success");
   const n=applyDayAdaptation(day);
   S.sessionAdaptedByDate[day]=true;
-  celebrateFinish();save();render();showSessionSummary(day);
-  toast(n?"Workout saved. Your next weights are updated.":"Workout saved.",{undo:async()=>{S.adapt=snapAdapt;S.profile=snapProfile;S.sessionAdaptedByDate=snapAdapted;await persist();render()},duration:5000});
+  save();render();
+  // The undo waits until the recap is closed, so it never covers it.
+  showSessionSummary(day,()=>toast(n?"Workout saved. Your next weights are updated.":"Workout saved.",{undo:async()=>{S.adapt=snapAdapt;S.profile={...snapProfile,prefs:S.profile.prefs};S.sessionAdaptedByDate=snapAdapted;await persist();render()},duration:6000}));
   await persist();
   return true;
 }
@@ -4459,14 +4239,13 @@ function buildSessionPlayerProps(){
     let openW=(todaySets.length?Number(todaySets[todaySets.length-1].aW)||0:0)||target||lastW;
     if(homeBar&&openW>0)openW=snapToLadder(openW,ladder); // a load this bar+plates can actually build
     let m={};try{m=exMedia(ex.eid)||{};}catch(e2){}
-    let plateHtml="";try{plateHtml=run?"":(homeBar?homeGymPlateInlineHtml(openW):(inlinePlateMathHtml({...ex,target:openW})||""));}catch(e3){}
     const timed=isTimedEx(ex,name),timeOnly=!target&&timed;if(timeOnly)openW=0;
     // Sets already done on the exercise this one replaced still count.
     const oe=ex.originalEid&&ex.originalEid!==ex.eid?exById(ex.originalEid):null;
     const before=oe&&!timed?(S.logs||[]).filter(l=>l.date===dayIso&&l.exercise===oe.name).reduce((t,l)=>t+rowSets(l),0):0;
     const mi=Number(ex.miles)||(run&&target>0&&isRunTempoStyle(ex)?Math.round((Number(ex.reps)||0)*600/target)/10:0);
     const runPlan=timed?runPlanFor({eid:ex.eid,runType:ex.runType,sets:Number(ex.sets)||1,reps:Number(ex.reps)||20,target,miles:mi,restSec:ex.restSec!=null?ex.restSec:90,reason:ex.reason,isRun:run},zones):undefined;
-    return{timeOnly,eid:ex.eid,origEid:ex.originalEid||ex.eid,name,run:runPlan,runType:ex.runType,minutes:runPlan?Math.round(runPlan.steps.reduce((t,x)=>t+(x.sec||0),0)/60):0,loadable:!run&&!timed&&exerciseNeeds(ex.eid)!=="bodyweight",logged:todaySets.map(loggedRow),sets:Math.max(1,(Number(ex.sets)||1)-before),reps:Number(ex.reps)||(run?20:8),tReps:Number(ex.reps)||0,target:Number(ex.target)||0,weightLb:openW,lastLb:!run&&!todaySets.length&&lastW!==openW?lastW:0,barbell,unit:String(ex.unit||""),stepLb:run?5:Math.max(1,Number(e&&e.increment)||5),restSec:ex.restSec!=null?ex.restSec:(e&&e.rest?parseRestSec(e.rest):90),pair:ex.pair||"",miles:mi,note:ex.repRange||ex.miles||ex.isBenchmark?String(ex.reason||""):"",isRun:run,runTempo:run&&isRunTempoStyle(ex),doneSets:todaySets.reduce((t,l)=>t+rowSets(l),0),cue:(e&&e.howTo&&e.howTo[0])?String(e.howTo[0]).slice(0,120):"",rx:plainRx(ex),howTo:(e&&e.howTo)?e.howTo.slice(0,6).map(String):[],videoUrl:m.video?openVideoUrl(m.video):"",plateHtml,ladder:homeBar?ladder:[],repUnit:repUnitOf(ex),group:ex._abFinisher?"finisher":"main"};
+    return{timeOnly,eid:ex.eid,origEid:ex.originalEid||ex.eid,name,run:runPlan,runType:ex.runType,minutes:runPlan?Math.round(runPlan.steps.reduce((t,x)=>t+(x.sec||0),0)/60):0,loadable:!run&&!timed&&exerciseNeeds(ex.eid)!=="bodyweight",logged:todaySets.map(loggedRow),sets:Math.max(1,(Number(ex.sets)||1)-before),reps:Number(ex.reps)||(run?20:8),tReps:Number(ex.reps)||0,target:Number(ex.target)||0,weightLb:openW,lastLb:!run&&!todaySets.length&&lastW!==openW?lastW:0,barbell,unit:String(ex.unit||""),stepLb:run?5:Math.max(1,Number(e&&e.increment)||5),restSec:ex.restSec!=null?ex.restSec:(e&&e.rest?parseRestSec(e.rest):90),pair:ex.pair||"",miles:mi,note:ex.repRange||ex.miles||ex.isBenchmark?String(ex.reason||""):"",isRun:run,runTempo:run&&isRunTempoStyle(ex),doneSets:todaySets.reduce((t,l)=>t+rowSets(l),0),cue:(e&&e.howTo&&e.howTo[0])?String(e.howTo[0]).slice(0,120):"",rx:plainRx(ex),howTo:(e&&e.howTo)?e.howTo.slice(0,6).map(String):[],videoUrl:m.video?openVideoUrl(m.video):"",ladder:homeBar?ladder:[],repUnit:repUnitOf(ex),group:ex._abFinisher?"finisher":"main"};
   });
   // A run that starts with its own timed warm-up doesn't need a second one.
   const wuSteps=plan.warmup&&!(exercises[0]&&exercises[0].run&&exercises[0].run.steps.length>1)?warmupStepsFromPlan(plan.warmup):[];
@@ -4480,7 +4259,7 @@ function buildSessionPlayerProps(){
     finisherOffer:abAvail?"Add 5-min core finisher":"",
     finisherText:String(plan.finisher||""),
     formatW:(lb,isRun)=>isRun?(paceSecPerMiDisplay(lb)+"/mi"):formatLoadLbText(lb),
-    platesFor:(lb,x)=>x.isRun?"":(x.ladder&&x.ladder.length?homeGymPlateInlineHtml(lb):inlinePlateMathHtml({eid:x.eid,unit:x.unit,target:lb})),
+    platesFor:plateLoadFor,
     units:recordUnits(),runKey:`hw5-run:${storeUid||"local"}:${dayIso}`,shoes:shoeChoices(),
     actions:{logSet:(x,d)=>playerLogSet(x,d),logRun:(x,d)=>playerLogRun(x,d),rateSet:playerRateSet,editSet:playerEditSet,removeSet:playerRemoveSet,toggleWarmup:warmupToggle,addFinisher:playerAddFinisher,getAlternatives:playerGetAlternatives,swapExercise:playerSwapExercise,cue:playCue,finish:playerFinish,exit:()=>closeSessionPlayer(true)}
   };
@@ -4695,12 +4474,14 @@ function openHealthImport(onDone){
     onUndo:()=>{Object.assign(S,before);persist();toast("Removed")},
     onClose:()=>{try{host.remove()}catch(e){}render();if(added&&onDone)onDone()}});
 }
-function showSessionSummary(dayIso){
+function showSessionSummary(dayIso,after){
   if(!(S.logs||[]).some(l=>l.date===dayIso))return;
   const c=document.createElement("div");c.className="sp-host";
   document.body.appendChild(c);
-  const close=()=>{try{c.remove()}catch(e){}};
-  mountSessionSummary(c,Object.assign(buildSessionSummaryProps(dayIso),{onClose:close,onViewLog:()=>{close();openRecord(dayIso);},watch:watchLines(dayIso),onAddHealth:offerHealth(dayIso)&&!watchLines(dayIso).length?()=>openHealthImport(()=>{close();showSessionSummary(dayIso)}):undefined}));
+  const close=()=>{c.remove();const f=after;after=null;f&&f();};
+  const sum=buildSessionSummaryProps(dayIso);
+  if(after&&sum.prs.length)celebrateFinish();
+  mountSessionSummary(c,Object.assign(sum,{onClose:close,onViewLog:()=>{close();openRecord(dayIso);},watch:watchLines(dayIso),onAddHealth:offerHealth(dayIso)&&!watchLines(dayIso).length?()=>openHealthImport(()=>{close();showSessionSummary(dayIso)}):undefined}));
   try{hydrateAnatomyTargets(c);}catch(e){}
 }
 // ── Personal Records board (feature) ──
@@ -4996,7 +4777,6 @@ function bindToday(){
   if(tcd)tcd.onclick=()=>{trainSessionDate=null;render()};
   const tbs=document.getElementById("train-begin-session");
   if(tbs)tbs.onclick=()=>openSessionPlayer();
-  {const gg=document.getElementById("greet-settings");if(gg)gg.onclick=()=>{tab=TAB_YOU;youSub="settings";if(location.hash!=="#"+TAB_YOU)location.hash=TAB_YOU;else render();};}
   bindDateStrip();
   {const fs=document.getElementById("today-full");if(fs)fs.onclick=async()=>{ensureScheduleAdjust().fullSessionIso=iso();await persist();render();};}
   {const hg=document.getElementById("today-home-gym");if(hg)hg.onclick=()=>openHomeKit(()=>render(),{ask:true,today:true});}
@@ -5072,16 +4852,6 @@ function bindToday(){
 // ═══════════════════════════════════════════════════════════
 //  RENDER — PROGRAM (all 13 weeks)
 // ═══════════════════════════════════════════════════════════
-function planAnchorSummaryHtml(short){
-  autoWeek();
-  const a=firstTrainingIsoOnOrAfter(S.program.start);
-  if(!a)return`<div class="card plan-anchor-card section" style="border-left:3px solid var(--gold)"><div style="font-size:12px;color:var(--text2)">${short?"Add your <b style=\"color:var(--text)\">program start date</b> in Settings.":"Add a valid <b style=\"color:var(--text)\">program start date</b> under Settings → Account &amp; plan so Week 1 lines up with your real calendar."}</div></div>`;
-  const d=parseIsoNoon(a);
-  const human=d.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"});
-  if(short)return`<div class="card plan-anchor-card section" style="border-left:3px solid var(--ice)"><div style="font-size:13px;color:var(--text2);line-height:1.45">Your first session lands on <b style="color:var(--text)">${human}</b>. Tap a week below — real dates, not a spreadsheet.</div></div>`;
-  const longInner=`<div style="font-size:12px;color:var(--text2);line-height:1.5"><b style="color:var(--text)">How this block is ordered:</b> Session 1 is your first scheduled train day on or after <b style="color:var(--text)">${S.program.start}</b> — that lands on <b style="color:var(--text)">${human}</b>. Each week lists those workouts by <b style="color:var(--text)">actual dates</b> (Wed → Fri → Mon…), not a Monday-first calendar. If you still see only “Monday / Wednesday…” with no dates, pull to refresh or reopen the app once to load the latest version.</div>`;
-  return`<details class="plan-intro-fold card section"><summary class="plan-intro-sum">How this block lines up on your calendar</summary><div class="plan-intro-body">${longInner}</div></details>`;
-}
 // ── Plan tab (13-week block): Preact component (UI rebuild #3) ──
 // ── Plan tab (overhaul phase 5): this-week-first; 13-week block one tap away ──
 let planSub="week";let planViewWeek=null;
@@ -5096,9 +4866,8 @@ function wk7DaysHtml(w){
     const dt=parseIsoNoon(d);let p=null;try{p=rollingPlanForDate(d)}catch(e){}
     const has=!!(p&&p.exs&&p.exs.length),isToday=d===today,part=isToday&&todayInProgress(),logged=!part&&(S.logs||[]).some(l=>l.date===d);
     const missed=has&&!logged&&d<today;
-    const spine=has?(planHasRun(p)?"spine-run":"spine-lift"):"";
-    const meta=[isToday?"Today":"",has?`about ${estimateDayMinutes(p)} min`:"",part?"Started":logged?"Done":missed?"Missed":"",p&&p._rescheduled?"Moved by you":""].filter(Boolean).join(" · ");
-    return`<button type="button" class="wk7-day ${spine} ${isToday?"wk7-today":""} ${has?"":"wk7-rest"}" data-d="${d}">
+    const meta=[isToday?"Today":"",has?`${estimateDayMinutes(p)} min`:"",part?"Started":logged?"Done":missed?"Missed":"",p&&p._rescheduled?"Moved by you":""].filter(Boolean).join(" · ");
+    return`<button type="button" class="wk7-day ${isToday?"wk7-today":""} ${has?"":"wk7-rest"}" data-d="${d}">
       <span class="wk7-left"><span class="wk7-dow">${DAYS[dt.getDay()].slice(0,3)}</span><span class="wk7-date">${dt.getDate()}</span></span>
       <span class="wk7-main"><span class="wk7-focus">${has?sessionName(p):"Rest day"}</span>${meta?`<span class="wk7-meta">${meta}</span>`:""}</span>
       <span class="wk7-right" aria-hidden="true">${logged?`<span class="wk7-check">✓</span>`:has?"›":""}</span>
@@ -5111,7 +4880,6 @@ function blockBarHtml(sel){
     return`<button type="button" class="bb-seg ${phaseClass(w)} ${w<cur?"past":""} ${w===sel?"sel":""} ${isDeloadWeek(w)||isTaperWeek(w)?"light":""}" data-w="${w}" aria-pressed="${w===sel}" aria-label="Week ${w}, ${phaseName(w)}${w===cur?", this week":""}"><span>${w}</span></button>`;}).join("")}</div>`;
 }
 function renderPlanTab(){
-  if((sessionStorage.getItem("hw-plan-scroll-wk")||"")!=="")planSub="block";
   autoWeek();
   const n=programWeeks(),cur=S.program.week,prog=activeProgram(),w=planViewWeek&&planViewWeek<=n?planViewWeek:cur,done=isBlockDone();
   const inner=planSub==="block"?`<div id="plan-mount"></div>`:`
@@ -5125,12 +4893,11 @@ function renderPlanTab(){
     <div class="wk7-days">${wk7DaysHtml(w)}</div>
     <p class="wk7-note">Tap a day to move, swap or skip it.</p>
   </div>
-  <div class="plan-actions">
-    <button type="button" class="pk-secondary" id="plan-change">Change program</button>
-    <button type="button" class="pk-secondary" id="plan-adjust-week">Rearrange a whole week</button>
-    <button type="button" class="pk-secondary" id="open-exercise-library">Browse exercises</button>
-  </div>${planOptionsHtml()}`;
-  return`<div class="page-head"><h1 class="greet">Plan</h1></div><div class="subtab-row" role="tablist" aria-label="Plan views"><button type="button" class="subtab ${planSub==="week"?"on":""} plan-sub" role="tab" aria-selected="${planSub==="week"}" data-s="week">My week</button><button type="button" class="subtab ${planSub==="block"?"on":""} plan-sub" role="tab" aria-selected="${planSub==="block"}" data-s="block">All ${n} weeks</button></div><div id="plan-inner">${inner}</div>`;
+  <div class="set-group section">
+    ${[["plan-change","Change program"],["plan-adjust-week","Rearrange a whole week"],["open-exercise-library","Browse exercises"]].map(([id,l])=>`<button type="button" class="set-row" id="${id}"><span>${l}</span><span class="set-val"></span><span class="pg-chev" aria-hidden="true">›</span></button>`).join("")}
+    ${planOptionsHtml()}
+  </div>`;
+  return`<div class="subtab-row" role="tablist" aria-label="Plan views"><button type="button" class="subtab ${planSub==="week"?"on":""} plan-sub" role="tab" aria-selected="${planSub==="week"}" data-s="week">My week</button><button type="button" class="subtab ${planSub==="block"?"on":""} plan-sub" role="tab" aria-selected="${planSub==="block"}" data-s="block">All ${n} weeks</button></div><div id="plan-inner">${inner}</div>`;
 }
 function bindPlanTab(){
   releaseWorkoutWakeLock();
@@ -5145,38 +4912,20 @@ function bindPlanTab(){
 }
 function buildPlanProps(){
   autoWeek();const cur=S.program.week;if(expandedWeek===null)expandedWeek=cur;
-  const compact=planCompactOn(),wSimple=useWomenSoftUi(),slots=planSlotsN();
-  const toggleLabel=compact?(wSimple?"Show more detail":"Show all exercises"):"Simpler view";
-  const todayIso=iso();
-  const timeline=Array.from({length:programWeeks()},(_,i)=>{const w=i+1;return{week:w,phaseClass:phaseClass(w),current:w===cur,complete:weekHasLogs(w),deload:isDeloadWeek(w),phaseName:phaseName(w)};});
+  const today=iso(),day=(d,o)=>parseIsoNoon(d).toLocaleDateString(undefined,o),md={month:"short",day:"numeric"};
   const weeks=Array.from({length:programWeeks()},(_,i)=>{
-    const w=i+1,isOpen=w===expandedWeek,tDates=trainingDatesInBlockWeek(w);
-    const logCount=tDates.length?S.logs.filter(l=>tDates.includes(l.date)).length:0;
-    let days=null,rhythmHtml="",emptyReason="";
-    if(isOpen){
-      if(tDates.length){
-        rhythmHtml=rhythmStripHtmlForWeek(w);
-        days=tDates.map((ds,si)=>{
-          const pl=rollingPlanForDate(ds),dow=parseIsoNoon(ds).getDay();
-          const isToday=ds===todayIso&&w===cur;
-          const dateLong=parseIsoNoon(ds).toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric",year:"numeric"});
-          const exercises=(pl.exs||[]).map(ex=>{const e=exById(ex.eid);return{eid:ex.eid,name:e?e.name:ex.eid,rx:formatPrescribedRx(ex)};});
-          return{dateIso:ds,dateLong,dow:DAYS[dow],sessIdx:si+1,total:tDates.length,isToday,estMin:estimateDayMinutes(pl),focusHead:planFocusHeadline(pl.focus),phaseColor:phaseColor(w),phaseClass:phaseClass(w),phaseAbbrev:phaseAbbrev(w),phaseName:phaseName(w),exercises,recovery:exercises.length===0,finisher:pl.finisher||null};
-        });
-      }else emptyReason="No sessions mapped (check program start & schedule).";
-    }
-    return{week:w,phaseName:phaseName(w),phaseBadgeClass:phaseClass(w).replace("phase-","badge-"),deload:isDeloadWeek(w),isCurrent:w===cur,isOpen,logLabel:logCount?logCount+" entries":"scheduled",rhythmHtml,days,emptyReason};
+    const w=i+1,isOpen=w===expandedWeek,all=weekDatesFor(w),a=all[0],b=all[all.length-1];
+    const dates=a?`${day(a,md)} – ${a.slice(0,7)===b.slice(0,7)?parseIsoNoon(b).getDate():day(b,md)}`:"";
+    const days=isOpen?trainingDatesInBlockWeek(w).map(ds=>{
+      const pl=rollingPlanForDate(ds),home=barAtHome(ds);
+      return{dateIso:ds,label:day(ds,{weekday:"short",...md}),focus:sessionName(pl),estMin:estimateDayMinutes(pl),isToday:ds===today,
+        exercises:(pl.exs||[]).map(ex=>({eid:ex.eid,name:(exById(ex.eid)||{}).name||ex.eid,rx:todayRx(ex,home)}))};
+    }).filter(d=>d.exercises.length):null;
+    return{week:w,phase:phaseName(w),dates,light:isDeloadWeek(w)||isTaperWeek(w),done:!!b&&b<today&&all.some(d=>(S.logs||[]).some(l=>l.date===d)),isCurrent:w===cur,isOpen,days};
   });
-  return{compact,womenSimple:wSimple,toggleLabel,context:{week:cur,phaseName:phaseName(cur),slots,slotsPlural:slots!==1},weekCount:programWeeks(),lightWeeks:Array.from({length:programWeeks()},(_,i)=>i+1).filter(isDeloadWeek),heatmap:activeCfg()?null:weeklyExpectedChanges(),women:activeCfg()?null:womenProgramSummary(),anchorSummaryHtml:planAnchorSummaryHtml(wSimple),nextDotsHtml:nextTrainingDotsHtml(8),timeline,weeks,actions:{toggleCompact:planToggleCompact,jumpCurrent:planJumpCurrent,selectWeek:planSelectWeek,toggleWeek:planToggleWeek,reorder:planReorderExercise}};
+  return{weeks,actions:{toggleWeek:planToggleWeek,reorder:planReorderExercise}};
 }
 function mountPlanTab(){const c=document.getElementById("plan-mount");if(c)mountPlan(c,buildPlanProps());}
-function planToggleCompact(){
-  if(useWomenSoftUi()){const on=sessionStorage.getItem("hw-plan-compact")!=="0";sessionStorage.setItem("hw-plan-compact",on?"0":"1");}
-  else sessionStorage.setItem("hw-plan-compact",sessionStorage.getItem("hw-plan-compact")==="1"?"0":"1");
-  render();
-}
-function planJumpCurrent(){autoWeek();expandedWeek=S.program.week;sessionStorage.setItem("hw-plan-scroll-wk",String(S.program.week));render();}
-function planSelectWeek(w){expandedWeek=w;render();}
 function planToggleWeek(w){expandedWeek=expandedWeek===w?null:w;render();}
 async function planReorderExercise(dateIso,fromEid,toEid){
   if(!fromEid||!toEid||fromEid===toEid)return;
@@ -5186,7 +4935,7 @@ async function planReorderExercise(dateIso,fromEid,toEid){
   order.splice(i,1);order.splice(j,0,fromEid);
   if(!S.exerciseOrderByDate)S.exerciseOrderByDate={};
   S.exerciseOrderByDate[dateIso]=order;
-  await persist();render();toast("Exercise order updated for this session");
+  await persist();render();toast("Moved up");
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -5197,8 +4946,8 @@ async function planReorderExercise(dateIso,fromEid,toEid){
 const COVER_ART={strength:["#f06844","#7a2f1c"],hybrid:["#4c9ff0","#123a63"],fat_loss:["#f0687f","#6b1f2e"],muscle:["#9b7bff","#3a2a6b"],beginner:["#4fc79a","#1c5c46"],powerlifting:["#e0b25c","#6b4f1f"],endurance:["#67c3e8","#1c4a5c"],hybrid_runner:["#4fc7ae","#1c5c50"]};
 function renderSettings(){
   const remindOn=!!(S.profile.prefs||{}).reminders&&typeof Notification!=="undefined"&&Notification.permission==="granted";
-  return`<label class="k-field set-search">Search settings<input type="search" id="s-filter" placeholder="Try units, export or steps" autocomplete="off"></label>
-  <h2 class="set-h">You</h2><div id="settings-profile-mount"></div>
+  return`<label class="k-field set-search"><span class="k-sr">Search settings</span><input type="search" id="s-filter" placeholder="Search settings" autocomplete="off"></label>
+  <h2 class="set-h">Profile</h2><div id="settings-profile-mount"></div>
   <h2 class="set-h">App</h2><div class="set-group">
   <details class="settings-fold settings-section set-fold" id="settings-reminders" data-k="reminders notifications nudge"><summary class="set-row"><span>Reminders</span><span class="set-val">${remindOn?"On":"Off"}</span><span class="pg-chev" aria-hidden="true">›</span></summary><div class="settings-fold-body">      ${typeof Notification!=="undefined"?`<div style="">
         <label>Training reminders</label>
@@ -5235,7 +4984,7 @@ function renderSettings(){
 }
 /** Program controls. They belong with the plan, not in Settings. */
 function planOptionsHtml(){
-  return`<details class="pg-more" id="plan-options"${isProgramPaused()?" open":""}><summary>Pause, start date and saved programs</summary><div class="card section">
+  return`<details class="settings-fold" id="plan-options"${isProgramPaused()?" open":""}><summary class="set-row"><span>Pause, start date, saved programs</span><span class="set-val"></span><span class="pg-chev" aria-hidden="true">›</span></summary><div class="settings-fold-body">
       <div class="settings-pause-block" style="">
         <label>Going away? Pause your program</label>
         ${isProgramPaused()?`<p style="font-size:12px;color:var(--text2);margin:4px 0 8px;line-height:1.45">Paused until <b style="color:var(--text)">${parseIsoNoon(S.program.pause.until).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</b> — nothing counts as missed.</p><button type="button" class="btn btn-cta btn-block" id="s-pause-resume">Resume now</button>`:`<p style="font-size:12px;color:var(--text3);margin:4px 0 8px;line-height:1.45">Freeze the block for a vacation. Your schedule shifts forward so you pick up exactly where you left off — no missed-day guilt.</p><div class="row" style="gap:8px"><button type="button" class="btn btn-secondary-solid s-pause-go" data-days="7" style="flex:1">1 week</button><button type="button" class="btn btn-secondary-solid s-pause-go" data-days="14" style="flex:1">2 weeks</button><button type="button" class="btn btn-secondary-solid s-pause-go" data-days="21" style="flex:1">3 weeks</button></div>`}
@@ -5429,7 +5178,7 @@ function render(){
     let html,bindFn;
     if(tab===TAB_TRAIN){html=`<div class="pane show" id="p-train">${renderTrain()}</div>`;bindFn=bindTrain}
     else if(tab===TAB_PLAN){
-      const planClass=[coachedModeOn()?"plan-simple":"",planCompactOn()?"plan-compact":""].filter(Boolean).join(" ");
+      const planClass=coachedModeOn()?"plan-simple":"";
       html=`<div class="pane show ${planClass}" id="p-plan">${renderPlanTab()}</div>`;
       bindFn=bindPlanTab;
     }
@@ -5455,8 +5204,6 @@ function render(){
     bindFn();
     // Each tab keeps its own place; a new one opens at the top.
     if(tabChanged)window.scrollTo({top:_tabScroll[tab]||0,behavior:"instant"});
-    const psw=sessionStorage.getItem("hw-plan-scroll-wk");
-    if(psw&&tab===TAB_PLAN){sessionStorage.removeItem("hw-plan-scroll-wk");requestAnimationFrame(()=>{document.querySelector(`#p-plan .pw-head[data-w="${psw}"]`)?.scrollIntoView({behavior:"smooth",block:"start"})})}
     const hs=sessionStorage.getItem("hw-scroll");if(hs){sessionStorage.removeItem("hw-scroll");scrollToHashAfterRender(hs)}
     if(sessionStorage.getItem("ease-open")==="1"){sessionStorage.removeItem("ease-open");requestAnimationFrame(()=>document.getElementById("train-ease-wiz")?.classList.add("show"))}
     updateGlobalFabVisibility();
