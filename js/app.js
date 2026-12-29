@@ -1,10 +1,10 @@
-import "./exercises.js?v=h3b3012986fc1";
-import { S, initFB } from "./state.js?v=h3b3012986fc1";
-import { rollingPlanForDate } from "./engine.js?v=h3b3012986fc1";
-import { bootstrapApp, render } from "./ui.js?v=h3b3012986fc1";
+import "./exercises.js?v=h7a0cc5c676be";
+import { S, initFB } from "./state.js?v=h7a0cc5c676be";
+import { rollingPlanForDate } from "./engine.js?v=h7a0cc5c676be";
+import { bootstrapApp, render } from "./ui.js?v=h7a0cc5c676be";
 
 function ensurePremiumStylesheet() {
-  const href = "./css/styles.css?v=h3b3012986fc1";
+  const href = "./css/styles.css?v=h7a0cc5c676be";
   if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((l) => (l.getAttribute("href") || "").indexOf("css/styles.css") !== -1)) return;
   const link = document.createElement("link");
   link.rel = "stylesheet";
@@ -19,6 +19,7 @@ async function start() {
     await bootstrapApp();
   }catch(err){
     console.error("Hybrid boot failed:",err);
+    document.body.classList.remove("boot");
     const auth=document.getElementById("authScreen");
     const setup=document.getElementById("auth-setup");
     const login=document.getElementById("auth-login");

@@ -29,8 +29,50 @@ export function useDialog(onClose: () => void) {
   return ref;
 }
 
+/** Pull a sheet down to close it, as on the rest of the phone. */
+export function dragToClose(el: HTMLElement, close: () => void): () => void {
+  let y0 = -1, x0 = 0, t0 = 0, dy = 0, on = false;
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && el.contains(document.activeElement);
+  // Something inside that is scrolled or slides sideways keeps its own gesture.
+  const held = (n: Element | null): boolean => { for (; n && n !== el.parentElement; n = n.parentElement) if (n.scrollTop > 0 || /^(INPUT|TEXTAREA|SELECT|CANVAS)$/.test(n.tagName)) return true; return false; };
+  const start = (e: TouchEvent) => {
+    const t = e.touches[0];
+    on = false; dy = 0;
+    y0 = e.touches.length === 1 && !typing() && !held(e.target as Element) ? t.clientY : -1;
+    x0 = t.clientX; t0 = Date.now();
+  };
+  const move = (e: TouchEvent) => {
+    if (y0 < 0) return;
+    const t = e.touches[0], dx = Math.abs(t.clientX - x0);
+    dy = t.clientY - y0;
+    if (!on) {
+      if (Math.abs(dy) < 8 && dx < 8) return;
+      if (dy <= 0 || dx > dy) { y0 = -1; return; }
+      on = true; el.style.transition = "none";
+    }
+    e.preventDefault();
+    el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  };
+  const end = () => {
+    if (!on) return;
+    on = false; y0 = -1;
+    const go = dy > 120 || (dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.6);
+    el.style.transition = "transform .18s ease";
+    el.style.transform = go ? "translateY(100%)" : "";
+    if (go) setTimeout(close, 170);
+  };
+  el.addEventListener("touchstart", start, { passive: true });
+  el.addEventListener("touchmove", move, { passive: false });
+  el.addEventListener("touchend", end);
+  el.addEventListener("touchcancel", end);
+  return () => { el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
+}
+
 export function Sheet(p: { title: string; onClose: () => void; children: ComponentChildren; full?: boolean }) {
   const ref = useDialog(p.onClose);
+  const close = useRef(p.onClose);
+  close.current = p.onClose;
+  useLayoutEffect(() => (ref.current ? dragToClose(ref.current, () => close.current()) : undefined), []);
   return (
     <div class="k-backdrop" onClick={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
       <div class={`k-sheet sp-sheet ${p.full ? "k-sheet-full" : ""}`} role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1} ref={ref}>

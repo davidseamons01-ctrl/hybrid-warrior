@@ -166,9 +166,9 @@ describe("SessionPlayer", () => {
     expect(el.textContent).toContain("plates for 70");
   });
 
-  it("uncalibrated lift shows BW and + starts at the empty bar", async () => {
+  it("a lift with no weight yet asks for one, and + starts at the empty bar", async () => {
     const { el } = mount({ exercises: [mkEx({ weightLb: 0, plateHtml: "<b>bar</b>" })] });
-    expect(el.textContent).toContain("BW");
+    expect(el.textContent).toContain("Weight");
     (el.querySelector('[aria-label="Increase load"]') as HTMLButtonElement).click();
     await flush();
     expect(el.textContent).toContain("45 lb");

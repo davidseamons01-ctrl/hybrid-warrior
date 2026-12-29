@@ -2,19 +2,46 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Hybrid Training — 13-week strength and conditioning with smart logging, cloud sync, and goals. Create an account to save progress on every device.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="application-name" content="Hybrid Training">
-<meta name="apple-mobile-web-app-title" content="Hybrid Training">
+<meta name="apple-mobile-web-app-title" content="Hybrid">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#000000" id="meta-theme">
+<meta name="theme-color" content="#edecea" id="meta-theme">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<!--splash-->
+<link rel="apple-touch-startup-image" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (prefers-color-scheme:light)" href="./icons/splash/750x1334-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (prefers-color-scheme:dark)" href="./icons/splash/750x1334-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (prefers-color-scheme:light)" href="./icons/splash/828x1792-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (prefers-color-scheme:dark)" href="./icons/splash/828x1792-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:375px) and (device-height:812px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:light)" href="./icons/splash/1125x2436-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:375px) and (device-height:812px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:dark)" href="./icons/splash/1125x2436-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:light)" href="./icons/splash/1242x2688-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:dark)" href="./icons/splash/1242x2688-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:light)" href="./icons/splash/1170x2532-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:dark)" href="./icons/splash/1170x2532-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:light)" href="./icons/splash/1179x2556-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:dark)" href="./icons/splash/1179x2556-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:402px) and (device-height:874px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:light)" href="./icons/splash/1206x2622-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:402px) and (device-height:874px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:dark)" href="./icons/splash/1206x2622-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:420px) and (device-height:912px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:light)" href="./icons/splash/1260x2736-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:420px) and (device-height:912px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:dark)" href="./icons/splash/1260x2736-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:light)" href="./icons/splash/1284x2778-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:dark)" href="./icons/splash/1284x2778-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:light)" href="./icons/splash/1290x2796-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:dark)" href="./icons/splash/1290x2796-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width:440px) and (device-height:956px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:light)" href="./icons/splash/1320x2868-light.png">
+<link rel="apple-touch-startup-image" media="(device-width:440px) and (device-height:956px) and (-webkit-device-pixel-ratio:3) and (prefers-color-scheme:dark)" href="./icons/splash/1320x2868-dark.png">
+<!--/splash-->
 <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png">
-<link rel="stylesheet" href="./css/styles.css?v=h3b3012986fc1">
+<link rel="stylesheet" href="./css/styles.css?v=h7a0cc5c676be">
+<!-- Loaded without blocking: the app draws at once in the phone's own font, then swaps. sw.js keeps a copy. -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" crossorigin media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
 <title>Hybrid — Training</title>
 <script>
 /* Production: assign your Firebase Web app config so visitors skip pasting JSON.
@@ -31,21 +58,26 @@ window.__HYBRID_FIREBASE_CONFIG__ = window.__HYBRID_FIREBASE_CONFIG__ || {
 </script>
 
 </head>
-<body class="theme-ember blackout">
+<body class="theme-ember appearance-light">
+<script>
+/* Start in the look used last time, and keep the sign-up card hidden for someone who already has an account here. */
+try{
+  var look=localStorage.getItem("hw-look");if(look)document.body.className=look;
+  if(localStorage.getItem("hw5-last-account")){document.body.classList.add("boot");setTimeout(function(){document.body.classList.remove("boot")},4000)}
+}catch(e){}
+</script>
 <a class="skip-link" href="#app" id="skip-main">Skip to main content</a>
 <div class="auth-overlay" id="authScreen">
   <div class="auth-card">
     <div class="auth-logo">Hybrid<span class="auth-logo-sub">Training log &amp; sync</span></div>
-    <div class="auth-sub">Create an account so your program, logs, and goals save to the cloud automatically.</div>
+    <div class="auth-sub">Your plan and workouts, saved and synced to every device.</div>
     <div class="auth-err" id="authErr"></div>
     <div id="auth-login" style="display:none">
-      <div class="auth-tabs"><div class="auth-tab" data-m="in">Sign In</div><div class="auth-tab active" data-m="up">Create Account</div></div>
-      <p style="font-size:12px;color:var(--text3);margin-bottom:12px;line-height:1.45">After you sign in, every log and setting syncs to your account. Use the same email on phone and desktop.</p>
+      <div class="auth-tabs"><button type="button" class="auth-tab" data-m="in">Sign In</button><button type="button" class="auth-tab active" data-m="up">Create Account</button></div>
       <div style="margin-bottom:10px"><label>Email</label><input id="auth-email" type="email" placeholder="you@email.com" autocomplete="email"></div>
       <div style="margin-bottom:8px"><label>Password</label><input id="auth-pass" type="password" placeholder="Min 6 characters" autocomplete="new-password"></div>
       <button type="button" class="btn btn-ghost btn-sm" id="auth-forgot" style="display:none;margin-bottom:10px;padding:0;min-height:auto;background:transparent;border:none;color:var(--ice);text-decoration:underline;font-weight:600">Forgot password?</button>
       <button class="btn btn-fire btn-block" id="auth-go">Create Account</button>
-      <div style="display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--text3);font-size:11px"><span style="flex:1;height:1px;background:var(--border)"></span>or<span style="flex:1;height:1px;background:var(--border)"></span></div>
     </div>
     <div id="auth-loading" style="display:none;text-align:center;padding:20px"><div style="color:var(--text3)">Connecting...</div></div>
   </div>
@@ -86,6 +118,6 @@ window.__HYBRID_FIREBASE_CONFIG__ = window.__HYBRID_FIREBASE_CONFIG__ || {
   </div>
 </div>
 <script type="application/json" id="embedded-firebase-config"></script>
-<script type="module" src="./js/app.js?v=h3b3012986fc1"></script>
+<script type="module" src="./js/app.js?v=h7a0cc5c676be"></script>
 </body>
 </html>

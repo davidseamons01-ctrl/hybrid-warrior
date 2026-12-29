@@ -3081,6 +3081,142 @@ function findRepairs(logs, today, kept = []) {
 }
 var repairedRep = (secPerRep, repMiles) => ({ aW: Math.round(secPerRep / repMiles), aR: Math.round(secPerRep / 60 * 100) / 100, aDist: repMiles });
 
+// src/core/health.ts
+var MIN = 6e4;
+function readDate(raw) {
+  const s = raw.trim().replace(/[\u202f\u00a0]/g, " ");
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return Date.parse(s.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+  return Date.parse(s.replace(/ at /i, " ").replace(/^(\w+day), /i, ""));
+}
+function readNumber(raw) {
+  const m = raw.replace(/[\u202f\u00a0’']/g, "").match(/-?\d[\d.,]*/);
+  if (!m) return NaN;
+  let n = m[0];
+  const dot = n.lastIndexOf("."), comma = n.lastIndexOf(",");
+  if (dot >= 0 && comma >= 0) n = dot > comma ? n.replace(/,/g, "") : n.replace(/\./g, "").replace(",", ".");
+  else if (comma >= 0) n = /^-?\d{1,3}(,\d{3})+$/.test(n) ? n.replace(/,/g, "") : n.replace(",", ".");
+  return Number(n);
+}
+function readHealth(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  if (!/^\s*HYBRID HEALTH 1\s*$/.test(lines[0] || "")) return null;
+  const part = {};
+  let key = "";
+  for (const l of lines.slice(1)) {
+    const h = l.match(/^#([a-z]+(?:\.[a-z]+)?)\s*$/);
+    if (h) part[key = h[1]] = [];
+    else if (key && l.trim()) part[key].push(l.trim());
+  }
+  const col = (k) => part[k] || [], missing = [];
+  const now = readDate(col("now")[0] || "");
+  const amounts = (k) => {
+    const s = col(`${k}.start`), e = col(`${k}.end`), v2 = col(`${k}.value`), src = col(`${k}.source`), unit = col(`${k}.unit`);
+    if (!s.length || s.length !== v2.length || s.length !== e.length) {
+      missing.push(k);
+      return [];
+    }
+    return s.map((x, i) => ({
+      s: readDate(x),
+      e: readDate(e[i]),
+      src: src.length === s.length ? src[i] : "",
+      v: readNumber(v2[i]) * (/^kj$/i.test((unit.length === s.length ? unit[i] : unit[0]) || "") ? 1 / 4.184 : 1)
+    })).filter((r) => r.e >= r.s && r.v >= 0);
+  };
+  const t = col("hr.start"), v = col("hr.value");
+  let hr = [];
+  if (!t.length || t.length !== v.length) missing.push("hr");
+  else {
+    hr = t.map((x, i) => ({ t: readDate(x), v: readNumber(v[i]) })).filter((p) => p.t > 0 && p.v > 0);
+    if (hr.length && hr.every((p) => p.v < 5)) hr = hr.map((p) => ({ t: p.t, v: p.v * 60 }));
+    hr = hr.filter((p) => p.v >= 25 && p.v <= 250).sort((a, b) => a.t - b.t);
+  }
+  return { now: now > 0 ? now : Date.now(), hr, cal: withoutDoubles(amounts("cal")), steps: withoutDoubles(amounts("steps")), missing };
+}
+function withoutDoubles(rows) {
+  const by = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    const l = by.get(r.src);
+    if (l) l.push(r);
+    else by.set(r.src, [r]);
+  }
+  const rank = (src) => /watch/i.test(src) ? 0 : /iphone|ipad/i.test(src) ? 2 : 1, sum = (l) => l.reduce((t, r) => t + r.v, 0);
+  const layers = [...by].sort((a, b) => rank(a[0]) - rank(b[0]) || sum(b[1]) - sum(a[1])).map(([, l]) => l);
+  const out = [];
+  let taken = [];
+  for (const mine of layers) {
+    const free = mine.filter((r) => {
+      let lo = 0, hi = taken.length;
+      while (lo < hi) {
+        const m = lo + hi >> 1;
+        if (taken[m][1] > r.s) hi = m;
+        else lo = m + 1;
+      }
+      return !(lo < taken.length && taken[lo][0] < Math.max(r.e, r.s + 1));
+    });
+    out.push(...free);
+    const all = [...taken, ...free.map((r) => [r.s, r.e])].sort((a, b) => a[0] - b[0]);
+    taken = [];
+    for (const [s, e] of all) {
+      const l = taken[taken.length - 1];
+      if (l && s <= l[1]) l[1] = Math.max(l[1], e);
+      else taken.push([s, e]);
+    }
+  }
+  return out.sort((a, b) => a.s - b.s);
+}
+function sumBetween(rows, from, to) {
+  return rows.reduce((t, r) => {
+    if (r.e === r.s) return t + (r.s >= from && r.s < to ? r.v : 0);
+    const inside = Math.min(r.e, to) - Math.max(r.s, from);
+    return inside > 0 ? t + r.v * inside / (r.e - r.s) : t;
+  }, 0);
+}
+function pulseStats(p) {
+  let sum = 0, w = 0;
+  p.forEach((x, i) => {
+    const d = i + 1 < p.length ? Math.min(MIN, Math.max(1, p[i + 1].t - x.t)) : 5e3;
+    sum += x.v * d;
+    w += d;
+  });
+  return { avg: Math.round(sum / w), max: Math.round(Math.max(...p.map((x) => x.v))) };
+}
+function findWorkouts(h, dateOf, logged = {}) {
+  const make = (p, start, end, rough) => ({ date: dateOf(start), start, end, min: Math.max(1, Math.round((end - start) / MIN)), ...pulseStats(p), cal: Math.round(sumBetween(h.cal, start, end)), ...rough ? { rough } : {} });
+  const runs = [];
+  for (const p of h.hr) {
+    const r = runs[runs.length - 1];
+    if (r && p.t - r[r.length - 1].t <= MIN) r.push(p);
+    else runs.push([p]);
+  }
+  const dense = runs.filter((r) => {
+    const span = r[r.length - 1].t - r[0].t;
+    return span >= 9e4 && span / (r.length - 1) <= 2e4;
+  });
+  const whole = [];
+  for (const r of dense) {
+    const l = whole[whole.length - 1];
+    if (l && r[0].t - l[l.length - 1].t <= 4 * MIN) l.push(...r);
+    else whole.push([...r]);
+  }
+  const out = whole.filter((r) => r[r.length - 1].t - r[0].t >= 5 * MIN).map((r) => make(r, r[0].t, r[r.length - 1].t));
+  for (const [date, times] of Object.entries(logged)) {
+    const at = times.filter((x) => x > 0).sort((a, b) => a - b);
+    if (at.length < 2 || out.some((w) => w.date === date)) continue;
+    const s = at[0], e = at[at.length - 1], p = h.hr.filter((x) => x.t >= s && x.t <= e);
+    if (e - s >= 5 * MIN && e - s <= 240 * MIN && p.length >= 3) out.push({ ...make(p, s, e, true), date });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+function mergeWorkouts(saved, fresh) {
+  let out = [...saved];
+  for (const w of fresh) {
+    const same = out.filter((x) => x.start < w.end && w.start < x.end);
+    if (same.some((x) => !x.rough && (w.rough || x.min > w.min))) continue;
+    out = out.filter((x) => !same.includes(x)).concat(w);
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
 // src/core/watch.ts
 function watchView(plan, logs, today) {
   if (!plan || !plan.days) return { state: "none" };
@@ -3162,6 +3298,7 @@ export {
   fartlek,
   fieldPrints,
   findRepairs,
+  findWorkouts,
   firstFiveK,
   fitEid,
   fitScore,
@@ -3199,6 +3336,7 @@ export {
   mergeLogSets,
   mergeSession,
   mergeStates,
+  mergeWorkouts,
   mindfulRun,
   mockTestWeeks,
   needsCalibration,
@@ -3229,6 +3367,9 @@ export {
   qrMatrix,
   qrSvg,
   rankPlans,
+  readDate,
+  readHealth,
+  readNumber,
   recentBestE1RM,
   recoveryRun,
   reedSolomon,
@@ -3260,6 +3401,7 @@ export {
   stopClock,
   substituteEid,
   suggestSharedLifts,
+  sumBetween,
   swapLoad,
   taperWeeks,
   thresholdPaceFromBenchmark,
@@ -3280,6 +3422,7 @@ export {
   weekStart,
   whyPlan,
   withParticipant,
+  withoutDoubles,
   wkFactorFor,
   workingMax
 };

@@ -38,6 +38,9 @@ To give someone sample history, open the app with `?themePreview=pro&profile=str
 - [ ] VoiceOver or TalkBack: start a workout and log a set without looking
 - [ ] Largest text size: nothing cut off
 - [ ] The watch page on a real watch: sign in, log a set, see it on the phone
+- [ ] Apple Health with a real watch (You → Steps and activity → Add from Apple Health): add the Shortcut, record a 10-minute workout on the watch, run the Shortcut, tap Add it. Compare average heart rate, time and active calories with the Fitness app, and steps with the Health app. The whole path was checked on a simulated iPhone (iOS 27.3) with made-up readings, from Safari and from the Home Screen app. A real watch still has to show that the workout times are found and how long the phone takes to catch up.
+- [ ] Home Screen app: remove any old Hybrid icon after a sync, open the site in Safari, Share → Add to Home Screen. Check the icon, the launch screen, that nothing sits under the notch or home bar, and that pulling a sheet down closes it.
+- [ ] Home Screen app in airplane mode: close it fully, open it, log a set, turn the signal back on. The set should reach another device.
 - [ ] Add a body photo, close the app fully, open it again
 
 ## Two weeks of real use

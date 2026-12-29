@@ -578,8 +578,62 @@ function useDialog(onClose) {
   }, []);
   return ref;
 }
+function dragToClose(el, close) {
+  let y0 = -1, x0 = 0, t0 = 0, dy = 0, on = false;
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && el.contains(document.activeElement);
+  const held = (n2) => {
+    for (; n2 && n2 !== el.parentElement; n2 = n2.parentElement) if (n2.scrollTop > 0 || /^(INPUT|TEXTAREA|SELECT|CANVAS)$/.test(n2.tagName)) return true;
+    return false;
+  };
+  const start = (e3) => {
+    const t3 = e3.touches[0];
+    on = false;
+    dy = 0;
+    y0 = e3.touches.length === 1 && !typing() && !held(e3.target) ? t3.clientY : -1;
+    x0 = t3.clientX;
+    t0 = Date.now();
+  };
+  const move = (e3) => {
+    if (y0 < 0) return;
+    const t3 = e3.touches[0], dx = Math.abs(t3.clientX - x0);
+    dy = t3.clientY - y0;
+    if (!on) {
+      if (Math.abs(dy) < 8 && dx < 8) return;
+      if (dy <= 0 || dx > dy) {
+        y0 = -1;
+        return;
+      }
+      on = true;
+      el.style.transition = "none";
+    }
+    e3.preventDefault();
+    el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  };
+  const end = () => {
+    if (!on) return;
+    on = false;
+    y0 = -1;
+    const go = dy > 120 || dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.6;
+    el.style.transition = "transform .18s ease";
+    el.style.transform = go ? "translateY(100%)" : "";
+    if (go) setTimeout(close, 170);
+  };
+  el.addEventListener("touchstart", start, { passive: true });
+  el.addEventListener("touchmove", move, { passive: false });
+  el.addEventListener("touchend", end);
+  el.addEventListener("touchcancel", end);
+  return () => {
+    el.removeEventListener("touchstart", start);
+    el.removeEventListener("touchmove", move);
+    el.removeEventListener("touchend", end);
+    el.removeEventListener("touchcancel", end);
+  };
+}
 function Sheet(p3) {
   const ref = useDialog(p3.onClose);
+  const close = A2(p3.onClose);
+  close.current = p3.onClose;
+  _2(() => ref.current ? dragToClose(ref.current, () => close.current()) : void 0, []);
   return /* @__PURE__ */ u3("div", { class: "k-backdrop", onClick: (e3) => {
     if (e3.target === e3.currentTarget) p3.onClose();
   }, children: /* @__PURE__ */ u3("div", { class: `k-sheet sp-sheet ${p3.full ? "k-sheet-full" : ""}`, role: "dialog", "aria-modal": "true", "aria-label": p3.title, tabIndex: -1, ref, children: [
@@ -626,9 +680,13 @@ function parseClock(raw) {
 
 // src/ui/profile-settings.tsx
 function Num({ label, value, step, onInput }) {
+  const [typed, setTyped] = d2(false);
   return /* @__PURE__ */ u3("label", { class: "k-field", children: [
     label,
-    /* @__PURE__ */ u3("input", { type: "number", inputMode: "decimal", step: step || "any", value, onInput: (e3) => onInput(e3.target.value) })
+    /* @__PURE__ */ u3("input", { type: "number", inputMode: "decimal", step: step || "any", placeholder: "\u2013", value: !typed && Number(value) === 0 ? "" : value, onInput: (e3) => {
+      setTyped(true);
+      onInput(e3.target.value);
+    } })
   ] });
 }
 function Toggle({ id, checked, onChange, title, desc }) {
@@ -657,7 +715,7 @@ function ProfileSettings(props) {
   const set = (k3, v3) => setF((p3) => ({ ...p3, [k3]: v3 }));
   const u4 = props.massLabel, a3 = props.actions, or = (v3) => Number(v3) > 0 ? v3 : "\u2013";
   const rows = [
-    ["lifts", "Lifts and run", `${or(f4.bench)} / ${or(f4.squat)} / ${or(f4.dead)} ${u4}`, "strength bench squat deadlift one rep max 1rm run pace mile"],
+    ["lifts", "Lifts and run", [f4.bench, f4.squat, f4.dead].some((x2) => Number(x2) > 0) ? `${or(f4.bench)} / ${or(f4.squat)} / ${or(f4.dead)} ${u4}` : "Not set", "strength bench squat deadlift one rep max 1rm run pace mile"],
     ["body", "Body", Number(f4.weight) > 0 ? `${f4.weight} ${u4}` : "Not set", "weight goal measurements waist hips shoulders body fat neck age sex pregnancy postpartum life stage"],
     ["training", "Training", `${name(EQUIP, f4.equipment)}${f4.quick === "15" ? ", short sessions" : ""}`, "equipment gym home dumbbells barbell bench rack bands session style quick time"],
     ["look", "Look and units", `${f4.light ? "Light" : "Dark"}, ${f4.units === "metric" ? "kg" : "lb"}`, "appearance theme light dark oled black accent color units metric imperial kg lb coached pro mode"],
@@ -1503,6 +1561,12 @@ function RecordSheet(p3) {
   const [exs, setExs] = d2(p3.load), [moving, setMoving] = d2(false), [to, setTo] = d2(p3.dateIso), [confirm, setConfirm] = d2(false);
   return /* @__PURE__ */ u3(Sheet, { title: p3.title, onClose: p3.actions.close, full: true, children: [
     /* @__PURE__ */ u3("p", { class: "k-sub", children: p3.sub }),
+    (p3.watch || []).map((w3) => /* @__PURE__ */ u3("p", { class: "hi-line", children: [
+      /* @__PURE__ */ u3("b", { children: "Watch" }),
+      " ",
+      w3
+    ] }, w3)),
+    p3.onAddHealth ? /* @__PURE__ */ u3("button", { type: "button", class: "k-btn", onClick: p3.onAddHealth, children: "Add from Apple Health" }) : null,
     /* @__PURE__ */ u3(SessionRecord, { exercises: exs, units: p3.units, coached: p3.coached, actions: p3.actions, onChange: () => setExs(p3.load()) }),
     p3.canMove ? /* @__PURE__ */ u3("div", { class: "rec-day", children: [
       moving ? /* @__PURE__ */ u3("div", { class: "k-row", children: [
@@ -2369,7 +2433,7 @@ function RunPlayer(p3) {
       document.removeEventListener("visibilitychange", tick);
     };
   }, [running, treadmill]);
-  const speed = (pace) => !pace ? "" : treadmill ? ` \xB7 ${Math.round(u4.milesToInput(3600 / pace) * 10) / 10} ${u4.dist === "km" ? "km/h" : "mph"}` : p3.coached ? "" : ` \xB7 ${fmtPace(pace / (u4.milesToInput(1) || 1))}/${u4.dist}`;
+  const speed = (pace) => !pace ? "" : treadmill ? `${Math.round(u4.milesToInput(3600 / pace) * 10) / 10} ${u4.dist === "km" ? "km/h" : "mph"}` : p3.coached ? "" : `${fmtPace(pace / (u4.milesToInput(1) || 1))}/${u4.dist}`;
   if (form) return /* @__PURE__ */ u3(RunForm, { ...p3, clock, treadmill, onBack: clock ? void 0 : () => setForm(false), onSaved: () => write(p3.storeKey, null) });
   if (!clock) return /* @__PURE__ */ u3("div", { class: "sp-main run-preview", children: [
     /* @__PURE__ */ u3("div", { class: "sp-kicker", children: plan.testMiles || plan.testMinutes ? "Fitness test" : plan.needsDistance ? "Run" : "Cardio" }),
@@ -2398,10 +2462,8 @@ function RunPlayer(p3) {
   return /* @__PURE__ */ u3("div", { class: `sp-main run-live run-${s3 ? s3.kind : "steady"}`, children: [
     /* @__PURE__ */ u3("div", { class: "sp-kicker", children: paused ? "Paused" : s3 ? s3.label : "" }),
     /* @__PURE__ */ u3("div", { class: "run-time", role: "timer", "aria-label": s3 ? `${s3.label}, ${clockText(r3.left ?? r3.inStep)}` : "", children: clockText(r3.left != null ? Math.ceil(r3.left) : r3.inStep) }),
-    /* @__PURE__ */ u3("p", { class: "run-cue", children: [
-      s3 ? s3.cue : "",
-      s3 ? speed(s3.pace) : ""
-    ] }),
+    s3 && speed(s3.pace) ? /* @__PURE__ */ u3("p", { class: "run-target", children: speed(s3.pace) }) : null,
+    /* @__PURE__ */ u3("p", { class: "run-cue", children: s3 ? s3.cue : "" }),
     /* @__PURE__ */ u3("div", { class: "run-dots", "aria-hidden": "true", children: plan.steps.map((x2, i4) => /* @__PURE__ */ u3("i", { class: `${x2.kind} ${i4 < clock.step ? "past" : i4 === clock.step ? "now" : ""}`, style: `flex-grow:${Math.max(20, x2.sec ?? 400)}` }, i4)) }),
     /* @__PURE__ */ u3("p", { class: "run-next", children: [
       next ? `Next: ${next.label}${next.sec ? `, ${clockText(next.sec)}` : ""}` : "Last part",
@@ -2831,7 +2893,7 @@ function SessionPlayer(p3) {
       ex.pair ? /* @__PURE__ */ u3("p", { class: "sp-cue", children: "Paired: swap between these two, with a short rest." }) : null,
       ex.note ? /* @__PURE__ */ u3("p", { class: "sp-cue", children: ex.note }) : null,
       /* @__PURE__ */ u3("div", { class: "k-steppers", children: [
-        ex.timeOnly ? null : /* @__PURE__ */ u3(Stepper, { name: "load", big: true, value: wLb[idx] === 0 && !ex.isRun ? ex.loadable && !unloaded ? "Pick" : "BW" : p3.formatW(wLb[idx], ex.isRun), label: wLb[idx] === 0 && !ex.isRun ? unloaded ? "tap + to load the bar" : ex.loadable ? "tap + for a weight" : "bodyweight" : ex.isRun ? "pace" : "", onStep: (d3) => adj("w", d3), children: plates ? /* @__PURE__ */ u3("div", { class: "sp-plates", dangerouslySetInnerHTML: { __html: plates } }) : null }),
+        ex.timeOnly ? null : /* @__PURE__ */ u3(Stepper, { name: "load", big: true, value: wLb[idx] === 0 && !ex.isRun ? ex.loadable || unloaded ? "Weight" : "BW" : p3.formatW(wLb[idx], ex.isRun), label: wLb[idx] === 0 && !ex.isRun ? unloaded ? ex.barbell ? "tap + to load the bar" : "tap + for a weight" : ex.loadable ? "tap + for a weight" : "bodyweight" : ex.isRun ? "pace" : "", onStep: (d3) => adj("w", d3), children: plates ? /* @__PURE__ */ u3("div", { class: "sp-plates", dangerouslySetInnerHTML: { __html: plates } }) : null }),
         /* @__PURE__ */ u3(Stepper, { name: "reps", value: String(reps[idx]), label: repLab, onStep: (d3) => adj("r", d3) })
       ] }),
       /* @__PURE__ */ u3("div", { class: "k-row sp-tools", children: [
@@ -3233,6 +3295,10 @@ function SessionSummary(p3) {
       /* @__PURE__ */ u3("span", { class: "ss-line-lbl", children: "Cardio" }),
       /* @__PURE__ */ u3("span", { class: "ss-line-val", children: p3.runLabel })
     ] }) : null,
+    (p3.watch || []).map((w3) => /* @__PURE__ */ u3("div", { class: "ss-line", children: [
+      /* @__PURE__ */ u3("span", { class: "ss-line-lbl", children: "Watch" }),
+      /* @__PURE__ */ u3("span", { class: "ss-line-val", children: w3 })
+    ] }, w3)),
     p3.feelLabel ? /* @__PURE__ */ u3("div", { class: "ss-line", children: [
       /* @__PURE__ */ u3("span", { class: "ss-line-lbl", children: "Felt" }),
       /* @__PURE__ */ u3("span", { class: "ss-line-val", children: p3.feelLabel })
@@ -3243,8 +3309,9 @@ function SessionSummary(p3) {
     ] }),
     p3.adaptationApplied ? /* @__PURE__ */ u3("p", { class: "ss-adapt", children: "Your next targets are updated." }) : null,
     /* @__PURE__ */ u3("div", { class: "ss-actions", children: [
+      /* @__PURE__ */ u3("button", { type: "button", class: "btn btn-cta btn-block", onClick: () => p3.onClose(), children: "Done" }),
       /* @__PURE__ */ u3("button", { type: "button", class: "btn btn-secondary-solid btn-block", onClick: () => p3.onViewLog(), children: "See your sets" }),
-      /* @__PURE__ */ u3("button", { type: "button", class: "btn btn-cta btn-block", onClick: () => p3.onClose(), children: "Done" })
+      p3.onAddHealth ? /* @__PURE__ */ u3("button", { type: "button", class: "btn btn-secondary-solid btn-block", onClick: () => p3.onAddHealth(), "aria-label": "Add from Apple Health", children: "Apple Health" }) : null
     ] })
   ] }) });
 }
@@ -4535,6 +4602,86 @@ function summary(kit) {
 function mountHomeKit(c3, p3) {
   R(/* @__PURE__ */ u3(HomeKitSheet, { ...p3 }), c3);
 }
+
+// src/ui/health-import.tsx
+function HealthImport(p3) {
+  const [setup, setSetup] = d2(!p3.ready), [paste, setPaste] = d2(false), [text, setText2] = d2("");
+  const [busy, setBusy] = d2(false), [asking, setAsking] = d2(false), [res, setRes] = d2(null);
+  const take = async (t3) => {
+    setBusy(true);
+    try {
+      setRes(await p3.add(t3));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const read2 = async () => {
+    let t3 = "";
+    setAsking(true);
+    try {
+      t3 = await p3.readClipboard();
+    } catch {
+      setPaste(true);
+      setRes({ ok: false, lines: [], notes: ["Your phone didn't let us read the clipboard. Paste it below instead."] });
+      return;
+    } finally {
+      setAsking(false);
+    }
+    await take(t3);
+  };
+  if (res && res.ok) return /* @__PURE__ */ u3(Sheet, { title: "Added from your watch", onClose: p3.onClose, children: [
+    /* @__PURE__ */ u3("ul", { class: "hi-list", children: res.lines.map((l3) => /* @__PURE__ */ u3("li", { children: l3 }, l3)) }),
+    res.notes.map((n2) => /* @__PURE__ */ u3("p", { class: "k-sub", children: n2 }, n2)),
+    /* @__PURE__ */ u3("button", { type: "button", class: "k-btn k-btn-main", onClick: p3.onClose, children: "Done" }),
+    /* @__PURE__ */ u3("button", { type: "button", class: "k-btn", onClick: () => {
+      p3.onUndo();
+      p3.onClose();
+    }, children: "Undo" })
+  ] });
+  return /* @__PURE__ */ u3(Sheet, { title: "Add from Apple Health", onClose: p3.onClose, children: setup ? /* @__PURE__ */ u3(S, { children: [
+    /* @__PURE__ */ u3("p", { class: "k-sub", children: "Adds your heart rate, workout time, active calories and steps. An Apple Shortcut copies the last 24 hours, and this app reads the copy." }),
+    /* @__PURE__ */ u3("h3", { class: "hi-h", children: "Set it up once, on your iPhone" }),
+    /* @__PURE__ */ u3("ol", { class: "hi-steps", children: [
+      /* @__PURE__ */ u3("li", { children: [
+        p3.onShare ? "Tap Get it, then Save to Files, then Save. Open the Files app, tap Hybrid Health, then Add Shortcut." : "Tap Get it, then Download. Tap the button beside the web address (it shows a blue arrow), then Downloads, Hybrid Health and Add Shortcut.",
+        /* @__PURE__ */ u3("div", { class: "k-row", children: [
+          p3.onShare ? /* @__PURE__ */ u3("button", { type: "button", class: "k-btn", onClick: p3.onShare, children: "Get it" }) : /* @__PURE__ */ u3("a", { class: "k-btn", href: p3.getUrl, target: "_blank", rel: "noopener", children: "Get it" }),
+          /* @__PURE__ */ u3("button", { type: "button", class: "k-btn", onClick: p3.onCopyLink, children: "Copy link" })
+        ] }),
+        p3.onIphone ? /* @__PURE__ */ u3("small", { children: p3.onShare ? "It can take a few seconds to open. If it doesn't, copy the link and open it in Safari." : "If nothing downloads, copy the link and open it in Safari." }) : /* @__PURE__ */ u3("small", { children: "You're not on an iPhone. Copy the link and open it in Safari there." })
+      ] }),
+      /* @__PURE__ */ u3("li", { children: "Open iPhone Settings \u2192 Apps \u2192 Shortcuts \u2192 Advanced, and turn on Allow Sharing Large Amounts of Data." }),
+      /* @__PURE__ */ u3("li", { children: "The first run asks about heart rate, active energy and steps, one at a time. Turn on the switch, tap Allow, and pick Past 30 Days. When it asks to copy, tap Always Allow. It can pause for half a minute between questions." })
+    ] }),
+    /* @__PURE__ */ u3("button", { type: "button", class: "k-btn k-btn-main", onClick: () => setSetup(false), children: "I've done this" })
+  ] }) : /* @__PURE__ */ u3(S, { children: [
+    /* @__PURE__ */ u3("ol", { class: "hi-steps", children: [
+      /* @__PURE__ */ u3("li", { children: [
+        "Run the Shortcut, and wait until it says Copied. If it says sharing is not allowed, do step 2 of Setup steps.",
+        /* @__PURE__ */ u3("div", { class: "k-row", children: /* @__PURE__ */ u3("a", { class: "k-btn", href: p3.runUrl, children: "Run the Shortcut" }) })
+      ] }),
+      /* @__PURE__ */ u3("li", { children: [
+        "Come back here",
+        p3.onShare ? " (tap \u25C0 Hybrid at the top left)" : "",
+        " and add it. If your iPhone asks, tap Paste."
+      ] })
+    ] }),
+    res ? res.notes.map((n2) => /* @__PURE__ */ u3("p", { class: "k-err", role: "alert", children: n2 }, n2)) : null,
+    paste ? /* @__PURE__ */ u3("label", { class: "k-field", children: [
+      "Paste here",
+      /* @__PURE__ */ u3("textarea", { rows: 4, value: text, onInput: (e3) => setText2(e3.target.value) })
+    ] }) : null,
+    /* @__PURE__ */ u3("button", { type: "button", class: "k-btn k-btn-main", disabled: busy || paste && !text.trim(), onClick: () => paste ? take(text) : read2(), children: busy ? "Reading\u2026" : asking ? "Tap Paste when it shows" : "Add it" }),
+    /* @__PURE__ */ u3("div", { class: "k-row", children: [
+      paste ? null : /* @__PURE__ */ u3("button", { type: "button", class: "k-btn", onClick: () => setPaste(true), children: "Paste it myself" }),
+      /* @__PURE__ */ u3("button", { type: "button", class: "k-btn", onClick: () => setSetup(true), children: "Setup steps" })
+    ] }),
+    /* @__PURE__ */ u3("p", { class: "k-sub", children: "For heart rate and time, start a workout on your watch when you train, and end it when you finish. Give your phone a minute to catch up." })
+  ] }) });
+}
+function mountHealthImport(c3, p3) {
+  R(/* @__PURE__ */ u3(HealthImport, { ...p3 }), c3);
+}
 export {
   AchievementsWall,
   Ask,
@@ -4545,6 +4692,7 @@ export {
   CoachCard,
   ExerciseCard,
   FocusShell,
+  HealthImport,
   HomeKitSheet,
   KIT_NAMES,
   LineChart,
@@ -4568,6 +4716,7 @@ export {
   WarmupChecklist,
   WorkoutTools,
   configFromAnswers,
+  dragToClose,
   summary as homeKitSummary,
   isGentle,
   mountAchievements,
@@ -4579,6 +4728,7 @@ export {
   mountExerciseCard,
   mountFocusShell,
   mountGoalSheet,
+  mountHealthImport,
   mountHistory,
   mountHomeKit,
   mountMatchBoard,

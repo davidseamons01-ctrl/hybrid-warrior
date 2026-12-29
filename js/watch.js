@@ -1,6 +1,6 @@
 // The watch page: today's lifts, one at a time, and a rest timer. It only ever
 // adds sets to the workout history. Settings and the plan belong to the phone.
-import { watchView, watchLog, setLoggedFromLog, setDeletedEvent, eventsByMonth, mergeEvents, projectLogs } from "./programming.js?v=h3b3012986fc1";
+import { watchView, watchLog, setLoggedFromLog, setDeletedEvent, eventsByMonth, mergeEvents, projectLogs } from "./programming.js?v=h7a0cc5c676be";
 
 const KG = 2.2046226, pad = (n) => String(n).padStart(2, "0");
 const iso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };

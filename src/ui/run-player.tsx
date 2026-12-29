@@ -55,7 +55,7 @@ export function RunPlayer(p: RunPlayerProps) {
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };
   }, [running, treadmill]);
 
-  const speed = (pace?: number) => (!pace ? "" : treadmill ? ` · ${Math.round(u.milesToInput(3600 / pace) * 10) / 10} ${u.dist === "km" ? "km/h" : "mph"}` : p.coached ? "" : ` · ${fmtPace(pace / (u.milesToInput(1) || 1))}/${u.dist}`);
+  const speed = (pace?: number) => (!pace ? "" : treadmill ? `${Math.round(u.milesToInput(3600 / pace) * 10) / 10} ${u.dist === "km" ? "km/h" : "mph"}` : p.coached ? "" : `${fmtPace(pace / (u.milesToInput(1) || 1))}/${u.dist}`);
 
   if (form) return <RunForm {...p} clock={clock} treadmill={treadmill} onBack={clock ? undefined : () => setForm(false)} onSaved={() => write(p.storeKey, null)} />;
 
@@ -80,7 +80,8 @@ export function RunPlayer(p: RunPlayerProps) {
     <div class={`sp-main run-live run-${s ? s.kind : "steady"}`}>
       <div class="sp-kicker">{paused ? "Paused" : s ? s.label : ""}</div>
       <div class="run-time" role="timer" aria-label={s ? `${s.label}, ${clockText(r.left ?? r.inStep)}` : ""}>{clockText(r.left != null ? Math.ceil(r.left) : r.inStep)}</div>
-      <p class="run-cue">{s ? s.cue : ""}{s ? speed(s.pace) : ""}</p>
+      {s && speed(s.pace) ? <p class="run-target">{speed(s.pace)}</p> : null}
+      <p class="run-cue">{s ? s.cue : ""}</p>
       <div class="run-dots" aria-hidden="true">{plan.steps.map((x, i) => <i key={i} class={`${x.kind} ${i < clock.step ? "past" : i === clock.step ? "now" : ""}`} style={`flex-grow:${Math.max(20, x.sec ?? 400)}`} />)}</div>
       <p class="run-next">{next ? `Next: ${next.label}${next.sec ? `, ${clockText(next.sec)}` : ""}` : "Last part"} · {clockText(r.total)} total</p>
       <button type="button" class="sp-log k-pin" onClick={() => put(paused ? resumeClock(clock, Date.now()) : pauseClock(clock, Date.now()))}>{paused ? "Keep going" : "Pause"}</button>

@@ -1,0 +1,34 @@
+HYBRID HEALTH 1
+#now
+2026-12-28T20:18:20-07:00
+#hr.start
+2026-12-28T18:00:05-07:00
+2026-12-28T18:00:10-07:00
+2026-12-28T18:00:15-07:00
+#hr.value
+118
+121.5
+125
+#cal.start
+2026-12-28T18:00:00-07:00
+2026-12-28T18:01:00-07:00
+#cal.end
+2026-12-28T18:01:00-07:00
+2026-12-28T18:02:00-07:00
+#cal.value
+7.25
+1,008.1
+#cal.unit
+kcal
+kcal
+#cal.source
+Test’s Apple Watch
+Test’s Apple Watch
+#steps.start
+2026-12-28T09:00:00-07:00
+#steps.end
+2026-12-28T09:05:00-07:00
+#steps.value
+412
+#steps.source
+iPhone

@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap');
 /* ═══ Design tokens (Phase-1 overhaul) — dark-first neutrals + identity-neutral accent themes, user-picked ═══ */
 :root{--font-body:'Manrope',system-ui,-apple-system,sans-serif;--font-display:'Space Grotesk',var(--font-body);--card-padding:20px;--bg:#0e0f14;--surface:#15171f;--card:#1b1e28;--card-hover:#232734;--border:#2b2f3d;--border-lit:#424759;--text:#f3f4f8;--text2:#b6bac7;--text3:#858b9f;--accent:var(--fire);--fire:#f06844;--ice:#6fadde;--mint:#4fc79a;--gold:#e0b25c;--red:#e05f5f;--radius:12px;--radius-sm:8px;--elev:0 2px 6px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.22);--elev-soft:0 1px 3px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.14);--elev-0:var(--bg);--elev-1:var(--surface);--elev-2:var(--card);--elev-3:var(--card-hover)}
 /* Accent themes — pure color personality; any user can pick any theme.
@@ -2454,3 +2452,77 @@ body:has(.k-backdrop) .toast.show{transform:none}
 .mb-tile{color:var(--text);font:inherit}.mb-tile.in,.mb-ptile.in{border-color:var(--text);background:var(--surface)}
 .mb-tile-mark,.mb-tile.in .mb-tile-mark{font-size:14px;color:var(--text2);text-transform:none;letter-spacing:0}
 .mb-count{background:var(--text);color:var(--bg)}.mb-load-est{color:var(--text)}.mb-remove{width:44px;height:44px;margin:-10px -10px -10px 0}
+/* Apple Health import */
+.hi-steps{margin:0 0 16px;padding-left:22px;display:flex;flex-direction:column;gap:14px;font-size:16px;line-height:1.5;color:var(--text)}
+.hi-steps .k-row{margin-top:8px}.hi-steps small{display:block;margin-top:6px;font-size:14px;color:var(--text2)}
+a.k-btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.hi-h{margin:14px 0 8px;font-size:17px}.hi-list{list-style:none;margin:0 0 14px;padding:0;font-size:16px;line-height:1.5}.hi-list li{padding:12px 0;border-bottom:1px solid var(--border)}
+.hi-line{margin:0 0 12px;font-size:15px;line-height:1.5;color:var(--text2)}.hi-line b{color:var(--text)}
+
+/* ═══ Home Screen app: the page fills the whole screen (viewport-fit=cover), so
+   everything on an edge keeps clear of the clock, the notch and the home bar. ═══ */
+html{scroll-padding-top:calc(72px + env(safe-area-inset-top))}
+.nav,.nav.nav-scrolled{padding-top:env(safe-area-inset-top)}
+@media(orientation:landscape){
+  .nav,.page,.sp-overlay,.pk-overlay,.ob-overlay,.pn-overlay{padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
+}
+.auth-overlay,.ob-overlay,.pn-overlay,.wk-overlay{padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+.pk-overlay{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+.ss-overlay,.cal-overlay,.wrapped-overlay,.miss-welcome-overlay,.dash-modal-overlay{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom))}
+.pn-overlay-close{top:calc(10px + env(safe-area-inset-top));width:44px;height:44px}
+.ds-sheet{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+.global-search-panel{margin-top:0;max-height:min(78vh,calc(100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+.skip-link:focus{top:calc(12px + env(safe-area-inset-top))}
+/* The dock already floats; the home bar only needs a little of its own room. */
+.tabbar{bottom:max(10px,calc(env(safe-area-inset-bottom) - 8px))}
+.k-sheet{max-height:calc(100dvh - 40px - env(safe-area-inset-top))}
+.k-sheet-full{height:calc(100dvh - 16px - env(safe-area-inset-top));max-height:none}
+.sp-sheet{padding-bottom:max(22px,calc(8px + env(safe-area-inset-bottom)))}
+.sp-overlay{padding-bottom:max(18px,calc(4px + env(safe-area-inset-bottom)))}
+/* Behind a sheet or the player, nothing scrolls. */
+.sp-overlay,.k-sheet,.ds-sheet,.pk-overlay,.ob-overlay{overscroll-behavior:contain}
+body:has(.k-backdrop),body:has(.ds-overlay),body:has(.sp-overlay){overflow:hidden}
+body.boot .auth-card{visibility:hidden}
+/* A long press on a control shouldn't select its label. */
+button,summary,.tabbar,.nav{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media(pointer:coarse){
+  /* iOS zooms the whole app in when a field's text is under 16px. */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}
+  .k-field input,.k-field select{font-size:17px!important}
+  .k-field-big input{font-size:28px!important}
+  .k-sheet::before,.ds-sheet::before{content:"";flex:none;width:38px;height:5px;border-radius:3px;background:var(--border-lit);margin:-13px auto -4px}
+  .ds-sheet::before{display:block;margin:-13px auto 10px}
+}
+/* Player: what to do is in the middle, what to press is under the thumb. */
+.sp-main{justify-content:flex-start;padding-bottom:0}
+.sp-main>:first-child{margin-top:auto}
+.sp-main>.k-pin,.sp-main>.sp-tools,.sp-rest>.after-set{margin-top:auto}
+.sp-tools+.k-pin{margin-top:0}
+.sp-rest>.after-set{padding-top:20px}
+/* Today's exercises */
+.today-next-label{margin-bottom:8px}
+.today-next-row{padding:10px 12px 10px 15px;font-size:15px}
+.today-next-row:first-of-type{border-radius:12px 12px 0 0}.today-next-row:last-of-type{border-radius:0 0 12px 12px}
+.today-next-num{width:22px;height:22px}
+.today-next-rx{font-size:13px;color:var(--text2)}
+.today-hero:has(.today-ring) .today-hero-title,.today-hero:has(.today-ring) .today-hero-sub{padding-right:60px}
+.k-stepper{grid-template-columns:88px 1fr 88px}
+.set-group .settings-fold{border-radius:0!important}
+.plan-actions{margin-bottom:18px}
+.page-head{margin-bottom:12px}
+@media(max-width:860px){
+  .plan-context-inner>.row{display:grid!important;grid-template-columns:1fr 1fr;width:100%;margin-top:12px}
+  .timeline{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.tl-wk{min-width:0;height:44px;border-radius:12px}
+}
+/* Workout recap */
+.ss-stats{grid-template-columns:repeat(auto-fit,minmax(64px,1fr))}
+.ss-actions{flex-wrap:wrap;position:sticky;bottom:-24px;margin:18px -22px -24px;padding:12px 22px 20px;background:var(--card);box-shadow:0 -10px 18px -12px rgba(0,0,0,.25)}
+.ss-actions .btn{flex:1 1 40%;min-height:48px;padding:0 10px;font-size:14px;border-radius:14px}.ss-actions .btn-cta{flex-basis:100%}
+.ss-close{width:44px;height:44px}
+body:has(.ss-overlay) .toast{bottom:auto;top:calc(12px + env(safe-area-inset-top));transform:translateY(-120px)}
+body:has(.ss-overlay) .toast.show{transform:none}
+body:has(.ss-overlay),body:has(.cal-overlay){overflow:hidden}
+.run-target{margin:0;font-size:22px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.auth-tab{min-height:44px;display:flex;align-items:center;justify-content:center;font-size:14px}
+.tabbar[hidden]{display:none!important}
+@media(max-height:460px){.sp-overlay .k-pin{position:static}}

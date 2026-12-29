@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════
-import { EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS } from "./exercises.js?v=h3b3012986fc1";
+import { EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS } from "./exercises.js?v=h7a0cc5c676be";
 import {
   goalFromFocus, equipmentSet as equipSetOf, fitEid, canDo, capLoad, exerciseGear, swapLoad, exerciseNeeds,
   wkFactorFor, phaseRepsFor, phaseSetsFor, peakIsMaxTest, phaseLabel as goalPhaseLabel,
@@ -15,10 +15,11 @@ import {
   liftTrend, trendOf, forecast, findRepairs, repairedRep, runWeeks, trainingWeeks, longestWeekRun, progressAnswer,
   calendarBlockWeek, weekFromAnchor, weekDates, defaultPlacement, overridesFromBoard, dowOf, DOW_LABELS,
   PROFILES, WANTS, TEST_TYPES, FOCUS_OPTIONS, DEFAULT_DAYS, PRIMARY, profileById, weekSlots, weekInfo, buildSession, parseSlot,
+  readHealth, findWorkouts, mergeWorkouts, sumBetween,
   normalizeConfig, planWeeks, matchProfile, profileForLegacyPlan, spacedDays, sessionMinutes, deloadWeeks, longRunMiles,
   PATTERN,
-} from "./programming.js?v=h3b3012986fc1";
-import { mountSocial, mountProfileSettings, mountPlan, mountExerciseCard, mountReadinessCard, mountSessionFeelCard, mountWarmupChecklist, mountWorkoutToolsCard, mountFocusShell, mountSessionSummary, mountAchievements, mountBodyMetrics, mountPartnerApp, mountSchedulePlanner,mountSessionPlayer,unmountSessionPlayer,mountRecordSheet,mountProgress,mountHistory,mountHomeKit, homeKitSummary, mountAsk, mountBodyPhotos, mountGoalSheet,mountTestSheet,mountCalibrationSheet,mountProgramPicker,unmountProgramPicker} from "./ui-components.js?v=h3b3012986fc1";
+} from "./programming.js?v=h7a0cc5c676be";
+import { mountSocial, mountProfileSettings, mountPlan, mountExerciseCard, mountReadinessCard, mountSessionFeelCard, mountWarmupChecklist, mountWorkoutToolsCard, mountFocusShell, mountSessionSummary, mountAchievements, mountBodyMetrics, mountPartnerApp, mountSchedulePlanner,mountSessionPlayer,unmountSessionPlayer,mountRecordSheet,mountProgress,mountHistory,mountHomeKit,mountHealthImport, dragToClose, homeKitSummary, mountAsk, mountBodyPhotos, mountGoalSheet,mountTestSheet,mountCalibrationSheet,mountProgramPicker,unmountProgramPicker} from "./ui-components.js?v=h7a0cc5c676be";
 
 const DAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const TAB_TRAIN="train",TAB_PLAN="plan",TAB_PROGRESS="progress",TAB_YOU="you",TAB_SOCIAL="social";
@@ -79,6 +80,7 @@ const PLANS=(function(){
 
 function isoFromDate(d){const x=d instanceof Date?d:new Date(d);return`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`}
 const iso=()=>isoFromDate(new Date());
+const isoOfMs=ms=>isoFromDate(new Date(ms));
 let trainSessionDate=null;
 let trainFocusIdx=null;
 function activeTrainIso(){
@@ -93,7 +95,7 @@ const DEF={
   scheduleAdjust:{catchUpQueue:[],missChoices:{},missSnoozed:{},extraTrainingIso:null,catchUpClearedDate:null},
   program:{week:1,start:iso()},
   adapt:{bench:1,squat:1,dead:1,run:1,setsBonus:{bench:0,squat:0,dead:0},runRestAdj:0},
-  logs:[],events:[],weightLog:[],healthLog:[],
+  logs:[],events:[],weightLog:[],healthLog:[],watchWorkouts:[],
   planId:null,
   profileCfg:null,
   planOffer:null,
@@ -143,10 +145,12 @@ const photoId=d=>"photo-"+(currentUser?currentUser.uid+"-":"")+d;
 function todaySteps(){
   const today=iso();
   let total=0;
-  for(const h of S.healthLog||[]){if(h.date===today&&h.steps>0)total+=h.steps}
+  const apple=(S.healthLog||[]).find(h=>h.date===today&&h.src==="apple");
+  for(const h of S.healthLog||[]){if(h.date===today&&h.steps>0&&h!==apple)total+=h.steps}
   const dh=(S.dailyHealth||{})[today];
   if(dh&&dh.steps>0)total+=dh.steps;
-  return total;
+  // Apple Health already holds the whole day: typed-in steps would count twice.
+  return apple&&apple.steps>0?apple.steps:total;
 }
 const STEP_GOAL=9800;
 function stepGaugeHtml(steps,goal){
@@ -274,6 +278,7 @@ function validateImportSchema(obj){
   if(obj.logs&&!Array.isArray(obj.logs))errors.push("logs must be an array");
   if(obj.weightLog&&!Array.isArray(obj.weightLog))errors.push("weightLog must be an array");
   if(obj.healthLog&&!Array.isArray(obj.healthLog))errors.push("healthLog must be an array");
+  if(obj.watchWorkouts&&!Array.isArray(obj.watchWorkouts))errors.push("watchWorkouts must be an array");
   if(obj.schedule&&typeof obj.schedule!=="object")errors.push("schedule must be an object");
   if(obj.adapt&&typeof obj.adapt!=="object")errors.push("adapt must be an object");
   if(obj.program&&typeof obj.program!=="object")errors.push("program must be an object");
@@ -378,6 +383,7 @@ async function loadFBSDK(){
   const ld=(src,timeoutMs=8000)=>new Promise((resolve,reject)=>{
     const el=document.createElement("script");
     const t=setTimeout(()=>{el.remove();reject(new Error("Timed out loading Firebase SDK: "+src))},timeoutMs);
+    el.crossOrigin="anonymous"; // lets sw.js keep a checked copy, so the next launch needs no signal
     el.src=src;
     el.onload=()=>{clearTimeout(t);resolve()};
     el.onerror=()=>{clearTimeout(t);reject(new Error("Failed loading Firebase SDK: "+src))};
@@ -590,7 +596,20 @@ function showApp(){
   render();
   return true;
 }
-let _enteredUid=null,_typedSignIn=false;
+let _enteredUid=null,_typedSignIn=false,_openedEarly=false;
+/** Someone who has synced here before sees their plan at once. Signing in and
+    syncing finish behind it, so a weak signal never holds up a workout. */
+function openKnownAccount(){
+  if(!storeUid||!lsGet(LS.synced(storeUid))||!lsGet(LS.key(storeUid))||!S.profile.onboarded||lsGet("hw-webauthn-cred"))return false;
+  return _openedEarly=showApp();
+}
+/** Opened early, but this account is no longer signed in here. */
+function closeEarlyAccount(){
+  if(!_openedEarly)return;
+  _openedEarly=false;closeTransientOverlays();
+  document.getElementById("authScreen").style.display="flex";
+  for(const id of ["mainNav","app"])document.getElementById(id).style.display="none";
+}
 async function enterApp(user){
   if(_enteredUid===user.uid)return; // Firebase reports a typed sign-in twice
   _enteredUid=user.uid;
@@ -607,7 +626,8 @@ async function enterApp(user){
     // Known on this device: open straight away and sync behind it. A new device
     // waits, so an existing account never sees the sign-up screens.
     const known=S.profile.onboarded&&!!lsGet(LS.synced(user.uid));
-    let shown=known&&showApp();
+    const early=_openedEarly&&storeUid===user.uid;_openedEarly=false;
+    let shown=known&&(early?(render(),true):showApp());
     try{const changed=await cloudPullOnce();if(shown&&changed)render()}
     catch(e){console.warn("First sync failed:",e&&e.message);if(!shown&&!S.profile.onboarded&&!lsGet(LS.synced(user.uid)))toast("Couldn't reach the cloud. If you already have an account, reconnect before setting up.",{duration:8000})}
     if(currentUser!==user)return;
@@ -625,10 +645,11 @@ async function enterApp(user){
 /** The cloud library couldn't load. Someone who has used the app here can still train. */
 function openLocalCopy(){
   if(!storeUid||!lsGet(LS.key(storeUid)))return false;
-  S=load(storeUid);_prints=fieldPrints(S);
+  // Already open: keep what's on screen, which may be a workout in progress.
+  if(!_openedEarly){S=load(storeUid);_prints=fieldPrints(S);}
   if(!S.profile.onboarded)return false;
   offlineMode=true;
-  showApp();
+  if(_openedEarly)document.getElementById("authScreen").style.display="none";else showApp();
   toast("You're offline. Workouts are saved on this phone and sync next time you open the app online.",{duration:6000});
   return true;
 }
@@ -663,6 +684,7 @@ function applyAuthTabUI(){
   if(fg)fg.style.display=authMode==="in"?"inline-flex":"none";
 }
 function showAuthLogin(){
+  document.body.classList.remove("boot");
   const setup=document.getElementById("auth-setup");
   if(setup)setup.style.display="none";
   document.getElementById("auth-login").style.display="block";
@@ -670,6 +692,7 @@ function showAuthLogin(){
   applyAuthTabUI();
 }
 function showAuthLoading(){
+  document.body.classList.remove("boot");
   const setup=document.getElementById("auth-setup");
   if(setup)setup.style.display="none";
   document.getElementById("auth-login").style.display="none";
@@ -1066,7 +1089,7 @@ function applyAppearanceMeta(m){
   m=m||document.getElementById("meta-theme");
   if(!m)return;
   const light=(S.profile.prefs||{}).appearance==="light";
-  m.setAttribute("content",light?"#e8eaef":"#000000");
+  m.setAttribute("content",light||document.body.classList.contains("appearance-light")?"#edecea":"#000000");
 }
 const ACCENT_THEMES=["ember","ocean","forest","violet"];
 /** Accent is a pure color preference — never derived from who the user is.
@@ -1086,6 +1109,8 @@ function applyVisualTheme(forceNeutral=false){
   if(!forceNeutral&&S.profile.onboarded&&(S.profile.prefs||{}).oledMode)b.classList.add("theme-oled");
   // Blackout Pro: true-black performance look in dark mode (light mode opts out).
   if(!b.classList.contains("appearance-light"))b.classList.add("blackout");
+  // index.html starts the next launch in this look, so it never flashes another.
+  if(!forceNeutral&&S.profile.onboarded)lsSet("hw-look",[...b.classList].filter(c=>/^(theme-|appearance-|blackout$)/.test(c)).join(" "));
   applyAppearanceMeta();
 }
 /** Coached = plain language, lighter layouts. Pro = full data density.
@@ -1259,7 +1284,8 @@ function formatPrescribedLoad(ex){
   // No numeric load: keep the descriptor the planner chose ("band", "BW/band")
   // instead of flattening every unloaded move to a bare "BW".
   if(u&&!/^(lb|lbs|kg|kgs)$/i.test(u))return u;
-  return"BW";
+  // A squat with no weight chosen yet isn't a bodyweight squat.
+  return exerciseNeeds(ex.eid)==="bodyweight"?"BW":"";
 }
 /* The planner overloads `ex.unit` with three different jobs:
      load unit   — "lb", "lb/hand", "band", "BW", "BW/band", "lb/band"
@@ -1305,7 +1331,8 @@ function formatPrescribedRx(ex){
     const load=Number(ex.target)>0?` @ ${formatLoadLbText(Number(ex.target))}`:"";
     rx=(sets>1?`${sets}×${reps}${suffix}`:`${reps}${suffix}`)+load;
   }else{
-    rx=`${sets}×${reps} @ ${formatPrescribedLoad(ex)}`;
+    const load=formatPrescribedLoad(ex);
+    rx=`${sets}×${reps}${load?` @ ${load}`:""}`;
   }
   if(ex.tempo)rx+=` <span class="rx-tag rx-tag-tempo">${ex.tempo}</span>`;
   if(ex.setType)rx+=` <span class="rx-tag rx-tag-type">${ex.setType}</span>`;
@@ -2992,7 +3019,7 @@ function openDaySheet(dateIso,showMove){
     else if(act==="skip")skipSession(dateIso);
     else if(act==="restore"){delete S.scheduleOverrides[dateIso];persist();render();toast("Back to the planned session.");}
   });
-  host.querySelector(".ds-sheet").focus();
+  const sheet=host.querySelector(".ds-sheet");sheet.focus();dragToClose(sheet,close);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -3031,10 +3058,16 @@ function navTabs(){
 }
 // One-glance training status on the Today tab: a reminder dot if today is a
 // training day you haven't logged yet, a check once you've trained today.
+/** Today has sets logged but isn't finished: more to do, and "Finish" not pressed. */
+function todayInProgress(){
+  const d=iso();
+  if((S.sessionAdaptedByDate||{})[d]||!(S.logs||[]).some(l=>l.date===d))return false;
+  try{return(rollingPlanForDate(d).exs||[]).some(ex=>{const x=exProgress(ex,d);return x.done<x.total})}catch(e){return false}
+}
 function trainStatusBadge(cls){
   try{
     const today=iso(),trains=globalSessionIndexForDate(today)!==null,loggedToday=(S.logs||[]).some(l=>l.date===today);
-    if(trains&&loggedToday)return`<span class="${cls} done" aria-hidden="true" style="position:absolute;top:4px;right:6px;font-size:12px;line-height:1;color:var(--mint)">✓</span>`;
+    if(trains&&loggedToday&&!todayInProgress())return`<span class="${cls} done" aria-hidden="true" style="position:absolute;top:4px;right:6px;font-size:12px;line-height:1;color:var(--mint)">✓</span>`;
     if(trains)return`<span class="${cls}" aria-hidden="true" title="Training day — not logged yet" style="position:absolute;top:5px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--fire);box-shadow:0 0 0 2px var(--bg,#0e0f14)"></span>`;
   }catch(e){}
   return"";
@@ -3071,7 +3104,7 @@ function renderTabBar(){
   const nav=document.getElementById("mainNav");
   bar.hidden=!nav||nav.style.display==="none";
   bar.innerHTML=navTabs().map(([id,lb,hint,ic])=>`<button class="tabbar-btn ${tab===id?"active":""}" data-t="${id}" type="button" aria-label="${lb}: ${hint}" ${tab===id?'aria-current="page"':""}><span class="tabbar-ic" aria-hidden="true">${ic}</span>${lb}${id===TAB_TRAIN?trainStatusBadge("tabbar-badge"):""}</button>`).join("");
-  bar.querySelectorAll(".tabbar-btn").forEach(b=>b.onclick=()=>{triggerHaptic("light");closeTransientOverlays();const t=b.dataset.t;if(location.hash==="#"+t){tab=t;render();}else location.hash=t;});
+  bar.querySelectorAll(".tabbar-btn").forEach(b=>b.onclick=()=>{triggerHaptic("light");closeTransientOverlays();const t=b.dataset.t;if(location.hash==="#"+t){tab=t;render();window.scrollTo({top:0,behavior:"smooth"});}else location.hash=t;});
 }
 function renderNav(){
   renderNavBanners();
@@ -3703,7 +3736,7 @@ function renderToday(){
   const allDone=plan.exs.length>0&&doneCount>=plan.exs.length;
   const startedSome=anyLogged&&!allDone;
   const isPreviewDay=dayIso!==iso();
-  const startLabel=isPreviewDay?"Do it today instead":allDone?(finalized?"Review session":"Wrap up session"):startedSome?"Resume session":"Start session";
+  const startLabel=isPreviewDay?"Do it today instead":allDone?(finalized?"Review session":"Wrap up session"):startedSome?(finalized?"Add more sets":"Resume session"):"Start session";
   const firstName=S.profile.name==="Athlete"?"":((S.profile.name||"").trim().split(/\s+/)[0])||"";
 // One alert at a time, most useful first. The rest can wait until it's dealt with.
   const alerts=[planCardHtml(),!!catchBanner&&`<div class="session-banner" role="status">This is the workout you missed, moved to today.</div>`,`${miss?`<div class="card section miss-card"><h2 class="pn-title">You missed ${miss.dayName}</h2><p class="pn-text">${sessionName(rollingPlanForDate(miss.date))}. Do it another day, or let it go.</p><button type="button" class="pk-secondary" id="miss-more">Choose what to do</button><button type="button" class="pk-link" id="miss-skip">Skip it</button></div>`:""}`,`${showOffDayCatch?`<div class="card section" style="border-left:3px solid var(--border-lit)"><div style="font-size:13px;font-weight:600">Optional catch-up</div><details class="info-accordion" style="margin-top:6px"><summary class="info-accordion-sum">Why am I seeing this?</summary><p style="font-size:12px;color:var(--text2);margin:8px 0 0;line-height:1.45">No extra work is scheduled for today — totally optional. Add the queued session if you want more: <b style="color:var(--text)">${catchLabel||"Queued session"}</b></p></details><button type="button" class="btn btn-secondary-solid btn-sm" id="catchup-add-today" style="margin-top:8px">Add to today</button></div>`:""}`,deloadBannerHtml(w),`${!activeCfg()&&isTaperWeek(w)&&!isDeloadWeek(w)?`<div class="card section taper-banner"><div class="taper-banner-body"><div class="taper-banner-title">Taper Week ${w}</div><div class="taper-banner-text">Volume reduced by 40% while intensity stays high. This primes your nervous system for ${w===12?"next week's Test":"the Peak phase"}.</div></div></div>`:""}`];
@@ -4243,13 +4276,13 @@ function bindProgressTab(){
 }
 async function finalizeSession(day){
   if(!S.sessionAdaptedByDate)S.sessionAdaptedByDate={};
-  if(S.sessionAdaptedByDate[day]){toast("Already finalized for today. Logging new sets will re-open it.");return false}
+  if(S.sessionAdaptedByDate[day]){render();showSessionSummary(day);return false}
   const snapAdapt=JSON.parse(JSON.stringify(S.adapt));const snapProfile=JSON.parse(JSON.stringify(S.profile));const snapAdapted=JSON.parse(JSON.stringify(S.sessionAdaptedByDate));
   triggerHaptic("success");
   const n=applyDayAdaptation(day);
   S.sessionAdaptedByDate[day]=true;
   celebrateFinish();save();render();showSessionSummary(day);
-  toast(n?"Session finalized — tomorrow's loads are updated.":"Session finalized.",{undo:async()=>{S.adapt=snapAdapt;S.profile=snapProfile;S.sessionAdaptedByDate=snapAdapted;await persist();render()},duration:5000});
+  toast(n?"Workout saved. Your next weights are updated.":"Workout saved.",{undo:async()=>{S.adapt=snapAdapt;S.profile=snapProfile;S.sessionAdaptedByDate=snapAdapted;await persist();render()},duration:5000});
   await persist();
   return true;
 }
@@ -4392,7 +4425,7 @@ function openRecord(dateIso){
     if(fresh&&dateIso!==iso()&&(S.logs||[]).some(l=>l.date===dateIso)&&!(S.sessionAdaptedByDate||{})[dateIso]){applyDayAdaptation(dateIso);if(!S.sessionAdaptedByDate)S.sessionAdaptedByDate={};S.sessionAdaptedByDate[dateIso]=true;await persist();}
     render();
   };
-  mountRecordSheet(host,{title:parseIsoNoon(dateIso).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}),sub:fresh?"Nothing logged. Add only what you did.":"Tap a set to change it.",dateIso,maxDate:iso(),canMove:!fresh,units:recordUnits(),coached:coachedModeOn(),
+  mountRecordSheet(host,{watch:watchLines(dateIso),onAddHealth:!fresh&&offerHealth(dateIso)?()=>openHealthImport(()=>{host.remove();openRecord(dateIso)}):undefined,title:parseIsoNoon(dateIso).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}),sub:fresh?"Nothing logged. Add only what you did.":"Tap a set to change it.",dateIso,maxDate:iso(),canMove:!fresh,units:recordUnits(),coached:coachedModeOn(),
     load:()=>recordFor(dateIso).exs,
     actions:{edit:playerEditSet,remove:(e,id)=>playerRemoveSet(id),
       add:async(e,v)=>{const px=planEx(e);
@@ -4597,7 +4630,7 @@ function buildSessionSummaryProps(dayIso){
   }
   const volStr=Math.round(loadInputDisplayFromLb(volLb)).toLocaleString();
   const miles=runs.reduce((t,l)=>t+runMilesOnLog(l),0),mins=runs.reduce((t,l)=>t+(Number(l.aS)||1)*(Number(l.aR)||0),0);
-  const stats=lifts.length?[{label:"Sets",value:String(sets)},{label:"Reps",value:String(reps)},{label:"Lifts",value:String(liftNames.length)}]:[];
+  const stats=lifts.length?[{label:sets===1?"Set":"Sets",value:String(sets)},{label:"Reps",value:String(reps)},{label:liftNames.length===1?"Lift":"Lifts",value:String(liftNames.length)}]:[];
   if(runs.length){if(miles>0&&lifts.length)stats.push({label:"Run",value:distText(miles)});if(mins>0)stats.push({label:"Minutes run",value:String(Math.round(mins))});if(miles>0&&mins>0&&plausiblePace(mins*60/miles)&&!lifts.length)stats.push({label:"Pace",value:formatRunPaceLabel(mins*60/miles)});}
   const runLabel=runs.length&&lifts.length?formatLogPerfSummary(runs[0]):"";
   const sf=(S.sessionFeelByDate||{})[dayIso];
@@ -4613,12 +4646,61 @@ function buildSessionSummaryProps(dayIso){
   const dateLabel=parseIsoNoon(dayIso).toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"});
   return{dateLabel,volume:lifts.length?volStr:miles>0?distText(miles):`${Math.round(mins)} min`,volumeUnit:lifts.length?`${massUnitLabel()} lifted`:"run",stats,prs,feelLabel,runLabel,anatomyHtml,adaptationApplied:!!((S.sessionAdaptedByDate||{})[dayIso])};
 }
+// ── Apple Health, by way of the Hybrid Health Shortcut ──
+const HEALTH_FILE="./shortcuts/Hybrid%20Health.shortcut",HEALTH_RUN="shortcuts://run-shortcut?name=Hybrid%20Health";
+const onIphone=()=>/iPhone/.test(navigator.userAgent||"");
+const usesAppleHealth=()=>!!((S.profile.prefs||{}).appleHealth);
+const offerHealth=dayIso=>(onIphone()||usesAppleHealth())&&dayIso>=addCalendarDaysIso(iso(),-1);
+function watchLines(dayIso){
+  return (S.watchWorkouts||[]).filter(w=>w.date===dayIso).map(w=>[`${w.rough?"about ":""}${w.min} min`,`${w.avg} bpm average`,`${w.max} highest`,w.cal>0?`${w.cal} active cal`:""].filter(Boolean).join(" · "));
+}
+/** Reads the copied text and saves it. Doing it again updates the day, never adds to it. */
+async function addHealth(text){
+  const h=readHealth(text);
+  if(!h)return{ok:false,lines:[],notes:["That isn't from the Hybrid Health Shortcut. Run the Shortcut first, then come straight back and add it."]};
+  if(Date.now()-h.now>864e5)return{ok:false,lines:[],notes:["That copy is more than a day old. Run the Shortcut again."]};
+  const logged={};
+  for(const e of S.events||[])if(e.type==="SetLogged"&&!e.rev&&e.ts>=h.now-864e5&&isoOfMs(e.ts)===e.date)(logged[e.date]=logged[e.date]||[]).push(e.ts);
+  const found=findWorkouts(h,isoOfMs,logged),today=isoOfMs(h.now),from=parseIsoNoon(today).setHours(0,0,0,0);
+  const steps=Math.round(sumBetween(h.steps,from,h.now)),cal=Math.round(sumBetween(h.cal,from,h.now));
+  if(!found.length&&!(steps>0)&&!(cal>0))return{ok:false,lines:[],notes:["The Shortcut ran, but it found no readings. In the Health app, tap your picture → Privacy → Apps → Shortcuts, and turn on heart rate, active energy and steps."]};
+  S.watchWorkouts=mergeWorkouts(S.watchWorkouts||[],found).slice(-400);
+  if(steps>0||cal>0){
+    const old=(S.healthLog||[]).find(x=>x.date===today&&x.src==="apple")||{},exMin=S.watchWorkouts.filter(w=>w.date===today).reduce((t,w)=>t+w.min,0);
+    S.healthLog=[...(S.healthLog||[]).filter(x=>x!==old),{date:today,src:"apple",steps:steps||old.steps||0,cal:cal||old.cal||0,exMin}].slice(-120);
+  }
+  S.profile.prefs={...(S.profile.prefs||{}),appleHealth:true};
+  await persist();
+  const lines=found.map(w=>`${parseIsoNoon(w.date).toLocaleDateString(undefined,{weekday:"long"})}, ${new Date(w.start).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}: ${w.rough?"about ":""}${w.min} min, ${w.avg} bpm average, ${w.max} highest${w.cal>0?`, ${w.cal} active cal`:""}`);
+  if(steps>0||cal>0)lines.push(`Today so far: ${[steps>0?`${steps.toLocaleString()} steps`:"",cal>0?`${cal.toLocaleString()} active cal`:""].filter(Boolean).join(", ")}`);
+  const notes=[],gone=h.missing.map(k=>({hr:"heart rate",cal:"active calories",steps:"steps"}[k]));
+  if(found.some(w=>w.rough))notes.push("Your watch wasn't recording a workout, so the time runs from your first logged set to your last. For exact numbers, start a workout on your watch.");
+  else if(!found.length)notes.push("No workout found in the last 24 hours. Start one on your watch when you train, and end it when you finish.");
+  if(gone.length)notes.push(`Not included: ${gone.join(", ")}. The Shortcut found none, or isn't allowed to read them.`);
+  return{ok:true,lines,notes};
+}
+function openHealthImport(onDone){
+  const host=document.createElement("div");host.className="sp-host";document.body.appendChild(host);
+  const before={watchWorkouts:S.watchWorkouts||[],healthLog:S.healthLog||[]};let added=false;
+  const link=new URL(HEALTH_FILE,location.href).href;
+  // Fetched up front: the share sheet only opens straight from a tap.
+  const inApp=navigator.standalone===true&&!!navigator.canShare;let file=null;
+  if(inApp)fetch(HEALTH_FILE).then(r=>r.ok?r.blob():null).then(b=>{if(b)file=new File([b],"Hybrid Health.shortcut",{type:"application/octet-stream"})}).catch(()=>{});
+  mountHealthImport(host,{ready:usesAppleHealth(),
+    onShare:inApp?()=>{if(!file||!navigator.canShare({files:[file]}))return toast("That didn't open. Tap Copy link and open it in Safari.");navigator.share({files:[file]}).catch(e=>{if(e&&e.name!=="AbortError")toast("That didn't open. Tap Copy link and open it in Safari.")})}:undefined,
+    onIphone:onIphone(),getUrl:HEALTH_FILE,runUrl:HEALTH_RUN,
+    readClipboard:()=>navigator.clipboard.readText(),
+    add:async t=>{const r=await addHealth(t);if(r.ok)added=true;return r},
+    onCopyLink:async()=>{try{await navigator.clipboard.writeText(link);toast("Link copied")}catch{toast(link)}},
+    onUndo:()=>{Object.assign(S,before);persist();toast("Removed")},
+    onClose:()=>{try{host.remove()}catch(e){}render();if(added&&onDone)onDone()}});
+}
 function showSessionSummary(dayIso){
   if(!(S.logs||[]).some(l=>l.date===dayIso))return;
   const c=document.createElement("div");c.className="sp-host";
   document.body.appendChild(c);
   const close=()=>{try{c.remove()}catch(e){}};
-  mountSessionSummary(c,Object.assign(buildSessionSummaryProps(dayIso),{onClose:close,onViewLog:()=>{close();openRecord(dayIso);}}));
+  mountSessionSummary(c,Object.assign(buildSessionSummaryProps(dayIso),{onClose:close,onViewLog:()=>{close();openRecord(dayIso);},watch:watchLines(dayIso),onAddHealth:offerHealth(dayIso)&&!watchLines(dayIso).length?()=>openHealthImport(()=>{close();showSessionSummary(dayIso)}):undefined}));
   try{hydrateAnatomyTargets(c);}catch(e){}
 }
 // ── Personal Records board (feature) ──
@@ -5012,10 +5094,10 @@ function wk7DaysHtml(w){
   const today=iso();
   return weekDatesFor(w).map(d=>{
     const dt=parseIsoNoon(d);let p=null;try{p=rollingPlanForDate(d)}catch(e){}
-    const has=!!(p&&p.exs&&p.exs.length),logged=(S.logs||[]).some(l=>l.date===d),isToday=d===today;
+    const has=!!(p&&p.exs&&p.exs.length),isToday=d===today,part=isToday&&todayInProgress(),logged=!part&&(S.logs||[]).some(l=>l.date===d);
     const missed=has&&!logged&&d<today;
     const spine=has?(planHasRun(p)?"spine-run":"spine-lift"):"";
-    const meta=[isToday?"Today":"",has?`about ${estimateDayMinutes(p)} min`:"",logged?"Done":missed?"Missed":"",p&&p._rescheduled?"Moved by you":""].filter(Boolean).join(" · ");
+    const meta=[isToday?"Today":"",has?`about ${estimateDayMinutes(p)} min`:"",part?"Started":logged?"Done":missed?"Missed":"",p&&p._rescheduled?"Moved by you":""].filter(Boolean).join(" · ");
     return`<button type="button" class="wk7-day ${spine} ${isToday?"wk7-today":""} ${has?"":"wk7-rest"}" data-d="${d}">
       <span class="wk7-left"><span class="wk7-dow">${DAYS[dt.getDay()].slice(0,3)}</span><span class="wk7-date">${dt.getDate()}</span></span>
       <span class="wk7-main"><span class="wk7-focus">${has?sessionName(p):"Rest day"}</span>${meta?`<span class="wk7-meta">${meta}</span>`:""}</span>
@@ -5124,7 +5206,7 @@ function renderSettings(){
       </div>`:""}
 </div></details>
   <details class="settings-fold settings-section set-fold" id="settings-watch" data-k="watch wrist log sets apple wear"><summary class="set-row"><span>Watch</span><span class="set-val"></span><span class="pg-chev" aria-hidden="true">›</span></summary><div class="settings-fold-body"><p class="k-sub">Log sets from your wrist. ${currentUser?"":"You need an account first, so your watch can see your plan. "}Open this page in your watch's browser and sign in. On an Apple Watch, send yourself the link in Messages and tap it there.</p><a class="k-btn" href="./watch.html" target="_blank" rel="noopener">Open the watch page</a> <button type="button" class="k-btn" id="s-watch-copy">Copy link</button></div></details>
-  <details class="settings-fold settings-section set-fold" id="settings-health" data-k="health steps calories activity minutes log walk"><summary class="set-row"><span>Steps and activity</span><span class="set-val">${todaySteps()?todaySteps().toLocaleString()+" today":""}</span><span class="pg-chev" aria-hidden="true">›</span></summary><div class="settings-fold-body"><div class="settings-health-panel card" style="padding:14px;margin-bottom:14px;background:var(--surface);border:1px solid var(--border-lit)">
+  <details class="settings-fold settings-section set-fold" id="settings-health" data-k="health steps calories activity minutes log walk apple watch heart rate"><summary class="set-row"><span>Steps and activity</span><span class="set-val">${todaySteps()?todaySteps().toLocaleString()+" today":""}</span><span class="pg-chev" aria-hidden="true">›</span></summary><div class="settings-fold-body"><p class="k-sub">Have an Apple Watch? Bring in your heart rate, workout time, active calories and steps.</p><button type="button" class="k-btn k-btn-main" id="s-apple-health" style="margin-bottom:14px">Add from Apple Health</button><div class="settings-health-panel card" style="padding:14px;margin-bottom:14px;background:var(--surface);border:1px solid var(--border-lit)">
       <div style="font-size:12px;font-weight:600;margin-bottom:10px;color:var(--text)">Daily health log</div>
       <details class="info-accordion" style="margin:-4px 0 10px"><summary class="info-accordion-sum">How is this used?</summary><p style="font-size:12px;color:var(--text3);margin:8px 0 0;line-height:1.45">Optional totals for today. High activity can nudge run conditioning; very low days do the opposite.</p></details>
       <div class="grid3" style="gap:10px">
@@ -5140,7 +5222,7 @@ function renderSettings(){
       <div style="font-size:12px;color:var(--text3);margin-top:6px;margin-bottom:10px">Daily goal: <b style="color:var(--text)">${STEP_GOAL.toLocaleString()}</b> steps</div>
     </div>
     <div style="font-size:12px;font-weight:600;margin-bottom:6px">Quick steps</div>
-    <p style="font-size:12px;color:var(--text3);margin-bottom:8px;line-height:1.45"><b style="color:var(--text)">Shortcut tip:</b> copy steps from Health or Fit, then paste here.</p>
+    
     <label>Steps only (fast log)</label>
     <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><input type="number" id="health-steps-quick" placeholder="e.g. 8420" style="max-width:160px"><button type="button" class="btn btn-sm btn-mint" id="health-steps-save">Save steps</button><button type="button" class="btn btn-sm btn-ghost" id="health-paste-steps">Paste clipboard</button></div>
   </div></details>
@@ -5239,6 +5321,7 @@ function bindSettings(){
     });
   }
   mountProfileSettingsTab();
+  const ah=document.getElementById("s-apple-health");if(ah)ah.onclick=()=>openHealthImport();
   const wc=document.getElementById("s-watch-copy");if(wc)wc.onclick=async()=>{const u=new URL("./watch.html",location.href).href.split("#")[0];try{await navigator.clipboard.writeText(u);toast("Link copied")}catch(e){toast(u)}};
   const fil=document.getElementById("s-filter");
   function applySettingsFilter(){
@@ -5330,7 +5413,7 @@ function bindShoes(){
 // ═══════════════════════════════════════════════════════════
 //  MASTER RENDER
 // ═══════════════════════════════════════════════════════════
-let _prevTab=null;
+let _prevTab=null;const _tabScroll={};
 function render(){
   try{
     autoWeek();
@@ -5339,6 +5422,7 @@ function render(){
     renderNav();
     const app=document.getElementById("app");
     const tabChanged=_prevTab!==null&&_prevTab!==tab;
+    if(tabChanged)_tabScroll[_prevTab]=window.scrollY||0;
     _prevTab=tab;
     if(tab!==TAB_TRAIN&&powerFocusOn){powerFocusOn=false;document.body.classList.remove("power-focus")}
     if(!socialViewActive()&&typeof stopSocialSubs==="function")stopSocialSubs();
@@ -5369,6 +5453,8 @@ function render(){
       if(entered)requestAnimationFrame(()=>requestAnimationFrame(()=>entered.classList.remove("fade-enter")));
     }
     bindFn();
+    // Each tab keeps its own place; a new one opens at the top.
+    if(tabChanged)window.scrollTo({top:_tabScroll[tab]||0,behavior:"instant"});
     const psw=sessionStorage.getItem("hw-plan-scroll-wk");
     if(psw&&tab===TAB_PLAN){sessionStorage.removeItem("hw-plan-scroll-wk");requestAnimationFrame(()=>{document.querySelector(`#p-plan .pw-head[data-w="${psw}"]`)?.scrollIntoView({behavior:"smooth",block:"start"})})}
     const hs=sessionStorage.getItem("hw-scroll");if(hs){sessionStorage.removeItem("hw-scroll");scrollToHashAfterRender(hs)}
@@ -5474,14 +5560,25 @@ export async function bootstrapApp(){
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&currentUser&&isUnsynced())cloudPush()});
   const cfg=getResolvedFirebaseConfig();
   if(cfg){
-    try{showAuthLoading();await initFB(cfg);fbAuth.onAuthStateChanged(u=>{if(u)enterApp(u);else if(!currentUser){offlineMode=false;showAuthLogin()}})}
+    try{if(!openKnownAccount())showAuthLoading();await initFB(cfg);fbAuth.onAuthStateChanged(u=>{if(u)enterApp(u);else if(!currentUser){offlineMode=false;closeEarlyAccount();showAuthLogin()}})}
     catch(err){
       if(!openLocalCopy())showAuthSetup()}
   }
   else{showAuthLogin();showAuthErr("Missing Firebase config. Add window.__HYBRID_FIREBASE_CONFIG__ in index.html.");}
+  // iOS keeps a Home Screen app open for days, so look for a new version on return
+  // too, and only switch when nothing is open: never in the middle of a workout.
   if("serviceWorker" in navigator && (location.protocol==="https:" || location.hostname==="localhost")){
+    const hadOld=!!navigator.serviceWorker.controller;
+    let ready=false,lastLook=Date.now();
+    const busy=()=>sessionPlayerHost||/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||"")||[...document.querySelectorAll('.sp-host,.pn-overlay,[role="dialog"]')].some(d=>d.getClientRects().length);
+    const swap=()=>{if(ready&&!busy()){ready=false;location.reload()}};
     navigator.serviceWorker.register("./sw.js").then((reg)=>{
-      try{reg.update()}catch{}
+      reg.update().catch(()=>{});
+      document.addEventListener("visibilitychange",()=>{
+        if(document.hidden)return;
+        swap();
+        if(Date.now()-lastLook>30*60e3){lastLook=Date.now();reg.update().catch(()=>{})}
+      });
       if(reg.waiting)reg.waiting.postMessage({type:"SKIP_WAITING"});
       reg.addEventListener("updatefound",()=>{
         const nw=reg.installing;
@@ -5491,8 +5588,9 @@ export async function bootstrapApp(){
         });
       });
       navigator.serviceWorker.addEventListener("controllerchange",()=>{
-        location.reload();
-      },{once:true});
+        if(!hadOld)return; // first visit: this page is already the newest
+        ready=true;swap();
+      });
     }).catch(()=>{});
   }
   setInterval(()=>{const p=document.getElementById("navPill");if(p){const w=S.program.week;p.textContent=`Week ${w} of ${programWeeks()}`}},6e4);
@@ -5791,7 +5889,7 @@ function buildDay(slot,w){
   const accP=accPush.eid,accL=accLeg.eid,accSh=accShoulder.eid;
   const wt=weightTrend();let xf="";
   if(wt&&S.goals.fatLoss>0&&wt.perWeek>-S.goals.fatLoss/13*0.5)xf=" + Extra 5-min AMRAP (behind pace)";
-  const h=(S.healthLog||[]).slice(-1)[0];
+  const h=(S.healthLog||[]).filter(x=>x.src!=="apple").slice(-1)[0]; // an import may cover only part of a day
   if(h&&h.cal>0&&h.cal<250&&slot!=="TR"&&slot!=="SR")xf+=" + 10-min brisk walk (low burn day)";
 
   const S_={
@@ -5911,4 +6009,4 @@ function buildDay(slot,w){
   return out;
 }
 
-export { enterApp, homeKit, withDayGear, gearFor, weeksInARow, buildSocialProps, showCustomModal, watchPlan, repairList, applyRepair, previewKit, saveHomeKit, barSetup, trainsAtHome, doSignOut, applyRemote, cloudPullOnce, openLocalCopy, editLog, revertHistory, pauseProgram, resumeProgramNow, parkCurrentProgram, resumeParkedProgram, activeCfg, activeProgram, programWeeks, applyProfile, weekDatesFor, moveSessionTo, skipSession, moveTargets, isBlockDone, planCardHtml, renderPlanTab, applyPickerAnswers, previewProfileWeek, pickerInitial, estimateDayMinutes, trainingDatesInBlockWeek, playerLogSet, playerLogRun, playerEditSet, playerRemoveSet, playerRateSet, playerGetAlternatives, openRecord, recordFor, logBenchmark, buildProgressProps, renderProgressTab, renderYou, rememberPlace, formatLogPerfSummary, buildSessionSummaryProps, buildSessionPlayerProps, moveSessionToToday, EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS, DEF, S, currentUser, persist, load, save, initFB, cloudPush, mkDay, todayPlanFiltered, applyLog, applyDayAdaptation, rollingPlanForDate, render, renderToday, renderSettings, buildPlanProps, buildAchievementsProps, buildBodyMetricsProps, bindToday, bindAuthUI, recordLoggedSet, tombstoneLogs, reprojectLogs, inferType, isRunExerciseName, libGroupOf, formatPrescribedRx, unitRole };
+export { addHealth, watchLines, openHealthImport, todaySteps, enterApp, openKnownAccount, closeEarlyAccount, homeKit, withDayGear, gearFor, weeksInARow, buildSocialProps, showCustomModal, watchPlan, repairList, applyRepair, previewKit, saveHomeKit, barSetup, trainsAtHome, doSignOut, applyRemote, cloudPullOnce, openLocalCopy, editLog, revertHistory, pauseProgram, resumeProgramNow, parkCurrentProgram, resumeParkedProgram, activeCfg, activeProgram, programWeeks, applyProfile, weekDatesFor, moveSessionTo, skipSession, moveTargets, isBlockDone, planCardHtml, renderPlanTab, applyPickerAnswers, previewProfileWeek, pickerInitial, estimateDayMinutes, trainingDatesInBlockWeek, playerLogSet, playerLogRun, playerEditSet, playerRemoveSet, playerRateSet, playerGetAlternatives, openRecord, recordFor, logBenchmark, buildProgressProps, renderProgressTab, renderYou, rememberPlace, formatLogPerfSummary, buildSessionSummaryProps, buildSessionPlayerProps, moveSessionToToday, EX, exById, EX_MEDIA, EX_MEDIA_FEMALE, EX_QUICK_DEMO_VIDEO, EX_MUSCLE_IDS, DEF, S, currentUser, persist, load, save, initFB, cloudPush, mkDay, todayPlanFiltered, applyLog, applyDayAdaptation, rollingPlanForDate, render, renderToday, renderSettings, buildPlanProps, buildAchievementsProps, buildBodyMetricsProps, bindToday, bindAuthUI, recordLoggedSet, tombstoneLogs, reprojectLogs, inferType, isRunExerciseName, libGroupOf, formatPrescribedRx, unitRole };

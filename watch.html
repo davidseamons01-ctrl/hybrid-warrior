@@ -40,7 +40,7 @@ window.__HYBRID_FIREBASE_CONFIG__ = window.__HYBRID_FIREBASE_CONFIG__ || {
 </head>
 <body><main id="watch"><p>Loading…</p></main>
 <script type="module">
-import { startWatch, demoPlan } from "./js/watch.js?v=h3b3012986fc1";
+import { startWatch, demoPlan } from "./js/watch.js?v=h7a0cc5c676be";
 const root = document.getElementById("watch"), today = new Date();
 const load = (n) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = `https://www.gstatic.com/firebasejs/10.12.4/firebase-${n}-compat.js`; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
 if (new URLSearchParams(location.search).has("demo")) {

@@ -15,6 +15,8 @@ export interface SessionSummaryProps {
   prs: SummaryPR[];
   feelLabel: string;     // "" when not rated
   runLabel: string;      // "" when no cardio
+  watch?: string[];      // what the watch recorded, one line per workout
+  onAddHealth?: () => void;
   anatomyHtml: string;   // trusted muscle map (mergeZones → anatomyContainer)
   adaptationApplied: boolean;
   onClose: () => void;
@@ -56,6 +58,7 @@ function SessionSummary(p: SessionSummaryProps) {
         ) : null}
 
         {p.runLabel ? <div class="ss-line"><span class="ss-line-lbl">Cardio</span><span class="ss-line-val">{p.runLabel}</span></div> : null}
+        {(p.watch || []).map((w) => <div class="ss-line" key={w}><span class="ss-line-lbl">Watch</span><span class="ss-line-val">{w}</span></div>)}
         {p.feelLabel ? <div class="ss-line"><span class="ss-line-lbl">Felt</span><span class="ss-line-val">{p.feelLabel}</span></div> : null}
 
         <div class="ss-section">
@@ -66,8 +69,9 @@ function SessionSummary(p: SessionSummaryProps) {
         {p.adaptationApplied ? <p class="ss-adapt">Your next targets are updated.</p> : null}
 
         <div class="ss-actions">
-          <button type="button" class="btn btn-secondary-solid btn-block" onClick={() => p.onViewLog()}>See your sets</button>
           <button type="button" class="btn btn-cta btn-block" onClick={() => p.onClose()}>Done</button>
+          <button type="button" class="btn btn-secondary-solid btn-block" onClick={() => p.onViewLog()}>See your sets</button>
+          {p.onAddHealth ? <button type="button" class="btn btn-secondary-solid btn-block" onClick={() => p.onAddHealth!()} aria-label="Add from Apple Health">Apple Health</button> : null}
         </div>
       </div>
     </div>

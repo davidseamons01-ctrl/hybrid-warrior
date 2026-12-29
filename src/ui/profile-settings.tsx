@@ -42,7 +42,9 @@ export interface ProfileSettingsProps {
 }
 
 function Num({ label, value, step, onInput }: { label: string; value: string; step?: string; onInput: (v: string) => void }) {
-  return <label class="k-field">{label}<input type="number" inputMode="decimal" step={step || "any"} value={value} onInput={(e) => onInput((e.target as HTMLInputElement).value)} /></label>;
+  // A number nobody has set yet is stored as 0. Show it empty, so there's no 0 to delete first.
+  const [typed, setTyped] = useState(false);
+  return <label class="k-field">{label}<input type="number" inputMode="decimal" step={step || "any"} placeholder="–" value={!typed && Number(value) === 0 ? "" : value} onInput={(e) => { setTyped(true); onInput((e.target as HTMLInputElement).value); }} /></label>;
 }
 
 function Toggle({ id, checked, onChange, title, desc }: { id: string; checked: boolean; onChange: (v: boolean) => void; title: string; desc: string }) {
@@ -72,7 +74,7 @@ function ProfileSettings(props: ProfileSettingsProps) {
   const set = <K extends keyof ProfileFormValues>(k: K, v: ProfileFormValues[K]) => setF((p) => ({ ...p, [k]: v }));
   const u = props.massLabel, a = props.actions, or = (v: string) => (Number(v) > 0 ? v : "–");
   const rows: ReadonlyArray<readonly [Section, string, string, string]> = [
-    ["lifts", "Lifts and run", `${or(f.bench)} / ${or(f.squat)} / ${or(f.dead)} ${u}`, "strength bench squat deadlift one rep max 1rm run pace mile"],
+    ["lifts", "Lifts and run", ([f.bench, f.squat, f.dead].some((x) => Number(x) > 0) ? `${or(f.bench)} / ${or(f.squat)} / ${or(f.dead)} ${u}` : "Not set"), "strength bench squat deadlift one rep max 1rm run pace mile"],
     ["body", "Body", Number(f.weight) > 0 ? `${f.weight} ${u}` : "Not set", "weight goal measurements waist hips shoulders body fat neck age sex pregnancy postpartum life stage"],
     ["training", "Training", `${name(EQUIP, f.equipment)}${f.quick === "15" ? ", short sessions" : ""}`, "equipment gym home dumbbells barbell bench rack bands session style quick time"],
     ["look", "Look and units", `${f.light ? "Light" : "Dark"}, ${f.units === "metric" ? "kg" : "lb"}`, "appearance theme light dark oled black accent color units metric imperial kg lb coached pro mode"],

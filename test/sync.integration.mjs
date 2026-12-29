@@ -134,6 +134,26 @@ await log(uiOff, "Offline launch", "2026-02-08");
 ui = await boot(p2); await ui.enterApp(A); await settle(ui);
 ok(names(ui).includes("Offline launch") && !p2.has("hw5-unsynced:ana"), "sets from that session upload next time");
 
+// ── Opening before sign-in has finished ──
+{
+  const el = (id) => document.getElementById(id), shown = (id) => el(id).style.display !== "none";
+  ui = await boot(new Map());
+  ok(!ui.openKnownAccount(), "a phone nobody has used waits for sign-in");
+  ui = await boot(new Map([["hw5", seed()]]));
+  ok(!ui.openKnownAccount(), "so does a phone that has never synced");
+  ui = await boot(p2);
+  ok(ui.openKnownAccount() && shown("app") && !shown("authScreen") && names(ui).includes("Offline launch"), "a known phone shows the plan before sign-in finishes");
+  await log(ui, "Early set", "2026-02-09");
+  await ui.enterApp(A); await settle(ui);
+  ok(shown("app") && !shown("authScreen") && names(ui).includes("Early set") && !p2.has("hw5-unsynced:ana"), "a set logged before sign-in finished is kept and uploads");
+  ui = await boot(p2); ui.openKnownAccount(); ui.closeEarlyAccount();
+  ok(!shown("app") && !shown("mainNav") && shown("authScreen"), "if that account is no longer signed in, the plan is hidden again");
+  await ui.enterApp(B); await settle(ui);
+  ok(!names(ui).includes("Early set") && ui.S.profile.name === "Ben", "and someone else signing in sees only their own");
+  await ui.doSignOut();
+  ok(!ui.openKnownAccount(), "after signing out nothing opens early");
+}
+
 // ── Live rules that don't allow the history subcollection yet ──
 cloud.clear(); denyHistory = true;
 const p3 = new Map([["hw5", seed()]]);

@@ -370,7 +370,7 @@ function SessionPlayer(p: SessionPlayerProps) {
           {ex.note ? <p class="sp-cue">{ex.note}</p> : null}
           <div class="k-steppers">
             {ex.timeOnly ? null : (
-              <Stepper name="load" big value={wLb[idx] === 0 && !ex.isRun ? (ex.loadable && !unloaded ? "Pick" : "BW") : p.formatW(wLb[idx], ex.isRun)} label={wLb[idx] === 0 && !ex.isRun ? (unloaded ? "tap + to load the bar" : ex.loadable ? "tap + for a weight" : "bodyweight") : ex.isRun ? "pace" : ""} onStep={(d) => adj("w", d)}>
+              <Stepper name="load" big value={wLb[idx] === 0 && !ex.isRun ? (ex.loadable || unloaded ? "Weight" : "BW") : p.formatW(wLb[idx], ex.isRun)} label={wLb[idx] === 0 && !ex.isRun ? (unloaded ? (ex.barbell ? "tap + to load the bar" : "tap + for a weight") : ex.loadable ? "tap + for a weight" : "bodyweight") : ex.isRun ? "pace" : ""} onStep={(d) => adj("w", d)}>
                 {plates ? <div class="sp-plates" dangerouslySetInnerHTML={{ __html: plates }} /> : null}
               </Stepper>
             )}

@@ -115,7 +115,7 @@ export function SessionRecord(p: { exercises: RecordExercise[]; units: RecordUni
 }
 
 export interface RecordSheetProps {
-  title: string; sub: string; dateIso: string; maxDate: string; canMove: boolean; units: RecordUnits; coached: boolean;
+  watch?: string[]; onAddHealth?: () => void; title: string; sub: string; dateIso: string; maxDate: string; canMove: boolean; units: RecordUnits; coached: boolean;
   load: () => RecordExercise[];
   actions: RecordActions & { moveDay: (toIso: string) => Promise<boolean>; deleteDay: () => Promise<boolean>; close: () => void };
 }
@@ -124,6 +124,8 @@ function RecordSheet(p: RecordSheetProps) {
   return (
     <Sheet title={p.title} onClose={p.actions.close} full>
       <p class="k-sub">{p.sub}</p>
+      {(p.watch || []).map((w) => <p key={w} class="hi-line"><b>Watch</b> {w}</p>)}
+      {p.onAddHealth ? <button type="button" class="k-btn" onClick={p.onAddHealth}>Add from Apple Health</button> : null}
       <SessionRecord exercises={exs} units={p.units} coached={p.coached} actions={p.actions} onChange={() => setExs(p.load())} />
       {p.canMove ? <div class="rec-day">
         {moving ? <div class="k-row"><label class="k-field">Move to<input type="date" value={to} max={p.maxDate} onInput={(e) => setTo((e.target as HTMLInputElement).value)} /></label><button type="button" class="k-btn" disabled={!to || to === p.dateIso || to > p.maxDate} onClick={async () => { if (await p.actions.moveDay(to)) p.actions.close(); }}>Move</button></div>

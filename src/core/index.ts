@@ -25,4 +25,5 @@ export * from "./sync";
 export * from "./run-steps";
 export * from "./progress";
 export * from "./repairs";
+export * from "./health";
 export * from "./watch";
